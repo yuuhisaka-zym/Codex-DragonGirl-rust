@@ -1,0 +1,3 @@
+/* The full-size motion canvas is a source for the expression layer.
+   Keep it out of the compositor while the final image is on screen. */
+.character:has(#dragon-expression:not([hidden])) #dragon-motion { display: none; }

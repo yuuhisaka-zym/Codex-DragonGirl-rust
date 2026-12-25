@@ -1,0 +1,40 @@
+[package]
+name = "dragon-girl-rust"
+default-run = "dragon-girl-rust"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+dirs = "7"
+winreg = "0.56"
+tauri = { version = "2", features = ["custom-protocol", "tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls"] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+sha2 = "0.11"
+tempfile = "3"
+zstd = "0.13"
+iana-time-zone = "0.1"
+notify = "8"
+rand = "0.9"
+url = "2"
+windows = { version = "0.62", features = [
+  "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
+  "Win32_System_RemoteDesktop", "Win32_System_Diagnostics_ToolHelp",
+  "Win32_Graphics_Dwm", "Win32_System_Threading", "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader",
+  "Win32_Security_Cryptography", "Win32_System_Com", "Win32_Storage_FileSystem",
+  "Win32_UI_Shell_Common", "Win32_UI_Controls_Dialogs", "Win32_UI_Accessibility",
+  "Wdk_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Memory",
+] }
+
+[profile.release]
+strip = "symbols"

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="ui.dragongirl-bubble"></title>
+    <link rel="stylesheet" href="src/renderer/bubble-outline.css" />
+    <link rel="stylesheet" href="src/renderer/bubble.css" />
+    <link rel="stylesheet" href="pet.css">
+  </head>
+  <body>
+    <!-- 在同一设计画布上缩放文字、椭圆和泡链，覆盖层和鼠标命中共用变换。 -->
+    <div id="canvas" class="bubble-frame">
+      <svg id="outline" class="outline" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path id="outline-path"></path>
+      </svg>
+      <article id="bubble" class="bubble" role="button" tabindex="0" data-i18n-aria-label="ui.click-to-dismiss">
+        <!-- 正文在椭圆内部换行和滚动，切换内容时保持外框大小。 -->
+        <div id="bubble-content" class="bubble-content">
+          <header class="bubble-header">
+            <span id="plan" class="plan" hidden></span>
+            <span id="quota-title" class="quota-title"></span>
+          </header>
+          <div id="message" class="message" aria-live="polite"></div>
+        </div>
+      </article>
+      <div id="tail" class="tail" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="pet-bubble.js"></script>
+  </body>
+</html>

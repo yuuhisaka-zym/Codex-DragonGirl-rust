@@ -1,0 +1,39 @@
+/* 保留原表单和状态绑定，隐藏当前桌面外壳不支持的操作。 */
+.setting-row:has(#permission, #multiple-pets, #import-character, #install-audio, #system-notifications),
+.panel-heading:has(#import-audio) {
+  display: none !important;
+}
+#startup-status[data-error="true"] { color: var(--error-text); }
+#changelog-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 8px;
+}
+#check-upstream { color: var(--accent); }
+#render-controls {
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+#render-controls > .select-control { flex: none; }
+#app-version { white-space: normal; }
+#app-version[data-shell]::before { content: 'Rust ' attr(data-shell) ' · 上游 '; }
+#dashboard-offline {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(86vw, 420px);
+  height: max-content;
+  padding: 24px;
+  color: var(--text-body);
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 40px #0002;
+  text-align: center;
+  z-index: 200;
+}
+#dashboard-offline h1 { margin: 0; font-size: 18px; }
+#dashboard-offline p { margin: 12px 0 20px; overflow-wrap: anywhere; }

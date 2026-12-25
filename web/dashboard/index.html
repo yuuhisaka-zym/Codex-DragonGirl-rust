@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="ui.gpt-dragongirl-usage-manager"></title>
+    <link rel="stylesheet" href="renderer/dashboard-theme.css" />
+    <link rel="stylesheet" href="renderer/dashboard.css" />
+    <link rel="stylesheet" href="renderer/sound-library.css" />
+    <link rel="stylesheet" href="renderer/dragon-config.css" />
+    <link rel="stylesheet" href="renderer/app-updates.css" />
+    <link rel="stylesheet" href="renderer/bubble-outline.css" />
+    <link rel="stylesheet" href="renderer/changelog.css" />
+    <link rel="stylesheet" href="renderer/reset-tracker.css" />
+  <link rel="stylesheet" href="platform.css" />
+  </head>
+  <body>
+    <!-- macOS 标题栏的可视文字复用窗口标题，原生按钮位于页面拖拽区之外。 -->
+    <div class="dashboard-titlebar" aria-hidden="true">
+      <span data-i18n="ui.gpt-dragongirl-usage-manager"></span>
+    </div>
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="../../assets/characters/codex-dragon-girl.png" data-i18n-alt="ui.gpt-dragongirl-logo" />
+        <!-- 侧栏由所有页面共用，版本号始终紧跟应用标题。 -->
+        <div class="brand-copy">
+          <strong data-i18n="ui.gpt-dragongirl"></strong>
+          <div class="brand-version-row"><span id="app-version"></span>
+            <button id="app-update-button" type="button" data-i18n-aria-label="ui.view-software-update" aria-haspopup="dialog" hidden>
+              <svg viewBox="1 1 14 14" aria-hidden="true"><path d="M8 2.5v7.2M4.8 6.6 8 9.8l3.2-3.2M3 11v2h10v-2"/></svg>
+              <span id="app-update-badge"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <nav class="main-nav" data-i18n-aria-label="ui.main-navigation">
+        <button data-tab="overview" class="selected" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="4" width="6" height="6" rx="1.5" />
+            <rect x="14" y="4" width="6" height="6" rx="1.5" />
+            <rect x="4" y="14" width="6" height="6" rx="1.5" />
+            <rect x="14" y="14" width="6" height="6" rx="1.5" /></svg
+          ><span data-i18n="ui.account-overview"></span>
+        </button>
+        <button data-tab="usage">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4" /></svg
+          ><span data-i18n="ui.usage-ledger"></span>
+        </button>
+        <button data-tab="dragon-config">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7.5 8.5C5.5 8 5 5.5 5 3c2.5 1 4.5 2.8 5 4.2M16.5 8.5C18.5 8 19 5.5 19 3c-2.5 1-4.5 2.8-5 4.2" />
+            <path d="M12 7c-4 0-7 3-7 6.5 0 4 3.4 6.5 7 6.5s7-2.5 7-6.5C19 10 16 7 12 7zM9 13v1m6-1v1" />
+          </svg><span data-i18n="ui.companion-setup"></span>
+        </button>
+        <button data-tab="reset-tracker">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="16" rx="2" />
+            <path d="M8 3v4m8-4v4M4 10h16m-8 3v3l2 1" />
+          </svg><span data-i18n="resets.title"></span>
+        </button>
+        <button data-tab="changelog">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 5V19M13 5h6m-6 7h6m-6 7h6" />
+            <path d="M6 2.5 8.5 5 6 7.5 3.5 5 6 2.5Zm0 7L8.5 12 6 14.5 3.5 12 6 9.5Zm0 7 2.5 2.5L6 21.5 3.5 19 6 16.5Z" />
+          </svg><span data-i18n="changelog.title"></span>
+        </button>
+        <button data-tab="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16M4 17h16" />
+            <circle cx="9" cy="7" r="3" />
+            <circle cx="15" cy="17" r="3" /></svg
+          ><span data-i18n="ui.system-settings"></span>
+        </button>
+      </nav>
+    </aside>
+    <main class="workspace">
+      <header class="page-header">
+        <div class="page-heading">
+          <h1 id="title" data-i18n="ui.account-overview"></h1>
+          <p id="subtitle">
+            <span id="subtitle-copy" data-i18n="ui.view-quota-and-usage-for-each-instance"></span>
+          </p>
+        </div>
+        <div class="header-actions">
+          <span id="connection" class="connection-state" data-i18n="ui.discovering-instances"></span>
+          <!-- 账本共用一个账户选择框，切换后统计卡、活动图和本机明细同步更新。 -->
+          <div id="activity-scope" hidden>
+            <select id="activity-account" data-i18n-aria-label="activity.all"></select>
+          </div>
+          <button id="toggle-filter" aria-expanded="false" aria-controls="filter-panel" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z" /></svg>
+            <span id="filter-button-label" data-i18n="ui.filters"></span>
+          </button>
+          <div class="refresh-control"><button id="refresh" class="primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M18 17A7 7 0 0 1 6 18l-2-3" /></svg
+            ><span id="refresh-label" data-i18n="ui.refresh-accounts"></span>
+          </button>
+          <span id="refresh-status" class="hint" role="status" hidden></span></div>
+        </div>
+        <div class="changelog-actions" id="changelog-actions" hidden>
+          <button type="button" id="check-upstream">检查上游版本</button>
+          <button id="changelog-github" type="button">
+            <span data-i18n="changelog.github"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5m0-5-8 8m8 1v5H5V5h5" /></svg>
+          </button>
+        </div>
+        <div id="reset-actions" hidden>
+          <span id="reset-sync" class="reset-sync hint" role="status"></span>
+          <button id="reset-refresh" class="primary" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M18 17A7 7 0 0 1 6 18l-2-3" /></svg>
+            <span data-i18n="resets.refresh"></span>
+          </button>
+        </div>
+      </header>
+      <div id="toast" role="status" hidden></div>
+      <div class="content-scroll" id="content-scroll">
+        <div class="content-inner">
+          <div id="index-state" class="index-state" role="status" hidden></div>
+          <section id="overview" class="view">
+            <div id="metrics" class="metrics"></div>
+            <div class="section-heading">
+              <div>
+                <h2><span data-i18n="ui.account-instances"></span> <span id="instance-count" class="count-badge"></span></h2>
+                <p data-i18n="ui.usage-is-tracked-per-data-folder-shared"></p>
+              </div>
+              <button id="add-home" data-i18n="ui.add-folder"></button>
+            </div>
+            <div id="accounts" class="accounts"></div>
+            <div class="overview-bottom">
+              <article class="panel chart-panel">
+                <div class="panel-heading">
+                  <h2 data-i18n="ui.local-usage-trend"></h2>
+                  <span class="hint" data-i18n="ui.last-14-days-with-records"></span>
+                </div>
+                <div id="overview-chart" class="chart"></div>
+              </article>
+              <article class="panel scope-note">
+                <span class="note-symbol" aria-hidden="true">✦</span>
+                <h2 data-i18n="ui.about-these-figures"></h2>
+                <p data-i18n="ui.quotas-come-from-the-official-service-the"></p>
+                <button id="goto-usage" class="text-button">
+                  <span data-i18n="ui.open-usage-ledger"></span><span aria-hidden="true">→</span>
+                </button>
+              </article>
+            </div>
+          </section>
+          <section id="usage" class="view" hidden>
+            <article id="filter-panel" class="panel filter-panel" hidden>
+              <div class="panel-heading">
+                <h2 data-i18n="ui.filter-records"></h2>
+                <div class="button-group"><button id="clear-filter" data-i18n="ui.reset-filters"></button>
+                <button id="apply-filter" class="primary" data-i18n="ui.apply-filters"></button></div>
+              </div>
+              <div class="filter-grid">
+                <div class="field">
+                  <label for="filter-home" data-i18n="ui.instance"></label
+                  ><select id="filter-home">
+                    <option value="" data-i18n="ui.all-instances"></option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="filter-model" data-i18n="ui.model"></label
+                  ><select id="filter-model">
+                    <option value="" data-i18n="ui.all-models"></option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="filter-source" data-i18n="ui.source"></label
+                  ><select id="filter-source">
+                    <option value="" data-i18n="ui.all-sources"></option>
+                    <option value="主任务" data-i18n="ui.main-task"></option>
+                    <option value="子代理" data-i18n="ui.subagent"></option>
+                    <option value="自动审核" data-i18n="ui.auto-review"></option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="filter-project" data-i18n="ui.project"></label
+                  ><select id="filter-project">
+                    <option value="" data-i18n="ui.all-projects"></option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="filter-tier" data-i18n="ui.speed-tier"></label
+                  ><select id="filter-tier">
+                    <option value="" data-i18n="ui.all-speeds"></option>
+                    <option value="default" data-i18n="ui.standard"></option>
+                    <option value="priority" data-i18n="ui.fast"></option>
+                    <option value="flex" data-i18n="ui.flex"></option>
+                    <option value="batch" data-i18n="ui.batch"></option>
+                    <option value="ultrafast" data-i18n="ui.ultra-fast"></option>
+                    <option value="unknown" data-i18n="ui.unrecorded"></option>
+                  </select>
+                </div>
+                <div class="field date-range">
+                  <span class="field-label" id="date-range-label" data-i18n="ui.date-range"></span>
+                  <div>
+                    <input id="filter-from" type="date" data-i18n-aria-label="ui.start-date" /><span data-i18n="ui.to"></span
+                    ><input id="filter-to" type="date" data-i18n-aria-label="ui.end-date" />
+                  </div>
+                </div>
+              </div>
+              <div class="filter-footer">
+                <div class="quick-ranges" data-i18n-aria-label="ui.quick-date-ranges">
+                  <button data-range="today" data-i18n="ui.today"></button><button data-range="7" data-i18n="ui.last-7-days"></button
+                  ><button data-range="30" data-i18n="ui.last-30-days"></button><button data-range="month" data-i18n="ui.this-month"></button
+                  ><button data-range="all" class="selected" data-i18n="ui.all-time"></button>
+                </div>
+              </div>
+            </article>
+            <div id="usage-metrics" class="metrics"></div>
+            <article class="panel activity-panel">
+              <div class="panel-heading">
+                <h2 data-i18n="ui.token-activity"></h2>
+                <div class="activity-controls">
+                  <select id="activity-source" data-i18n-aria-label="activity.source">
+                    <option value="local" data-i18n="activity.local"></option>
+                    <option value="official" data-i18n="activity.official"></option>
+                  </select>
+                  <select id="activity-year" data-i18n-aria-label="ui.activity-year"></select>
+                  <div class="chart-modes" role="group" data-i18n-aria-label="activity.chart">
+                    <button type="button" data-activity-mode="heatmap" aria-pressed="true" class="selected"
+                      aria-controls="usage-chart" data-i18n-title="activity.heatmap" data-i18n-aria-label="activity.heatmap">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="2" y="2" width="5" height="5" rx="1.2" opacity=".45"/>
+                        <rect x="9.5" y="2" width="5" height="5" rx="1.2" opacity=".7"/>
+                        <rect x="17" y="2" width="5" height="5" rx="1.2"/>
+                        <rect x="2" y="9.5" width="5" height="5" rx="1.2" opacity=".7"/>
+                        <rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/>
+                        <rect x="17" y="9.5" width="5" height="5" rx="1.2" opacity=".45"/>
+                        <rect x="2" y="17" width="5" height="5" rx="1.2"/>
+                        <rect x="9.5" y="17" width="5" height="5" rx="1.2" opacity=".45"/>
+                        <rect x="17" y="17" width="5" height="5" rx="1.2" opacity=".7"/>
+                      </svg>
+                    </button>
+                    <button type="button" data-activity-mode="line" aria-pressed="false"
+                      aria-controls="usage-chart" data-i18n-title="activity.line" data-i18n-aria-label="activity.line">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 3v17h18M6 14l5-6 4 4 6-7"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="activity-scroll"><div id="usage-chart" class="activity-chart"></div></div>
+              <div class="activity-footer"><span id="activity-summary" class="hint"></span>
+                <div class="activity-legend" data-i18n-aria-label="ui.darker-colors-indicate-higher-usage"><span data-i18n="ui.less"></span>
+                  <i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span data-i18n="ui.more"></span>
+                </div>
+              </div>
+            </article>
+            <article id="model-distribution" class="panel" hidden>
+                <div class="panel-heading"><h2 data-i18n="ui.usage-by-model"></h2></div>
+                <div id="model-bars"></div>
+              </article>
+            <article class="panel records-panel" hidden>
+              <div class="panel-heading">
+                <div>
+                  <h2 data-i18n="ui.session-details"></h2>
+                  <p class="hint" data-i18n="ui.each-session-shows-its-own-usage-and"></p>
+                </div>
+                <div class="records-actions"><input
+                  id="thread-search"
+                  type="search"
+                  data-i18n-placeholder="ui.search-project-or-session-id"
+                  data-i18n-aria-label="ui.search-sessions"
+                />
+                <button id="export-csv" data-i18n="ui.export-csv"></button><button id="export-json" data-i18n="ui.export-json"></button></div>
+              </div>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="ui.project-and-session"></th>
+                      <th data-i18n="ui.instance"></th>
+                      <th data-i18n="ui.source"></th>
+                      <th class="numeric" data-i18n="ui.own-usage"></th>
+                      <th class="numeric" data-i18n="ui.with-subtasks"></th>
+                      <th class="numeric" data-i18n="ui.cost-usd"></th>
+                      <th data-i18n="ui.last-activity"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="thread-rows"></tbody>
+                </table>
+              </div>
+              <div class="table-pagination">
+                <p id="row-count" class="table-note" role="status"></p>
+                <div class="button-group" data-i18n-aria-label="ui.session-pages">
+                  <button id="threads-prev" data-i18n="ui.previous-page"></button><span id="thread-page" class="hint"></span><button id="threads-next" data-i18n="ui.next-page"></button>
+                </div>
+              </div>
+            </article>
+            <article id="pricing-details" class="panel" hidden>
+              <div class="panel-heading"><h2 data-i18n="ui.unpriced-usage"></h2></div>
+              <div class="table-scroll">
+                <table data-i18n-aria-label="ui.unpriced-usage-details">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="ui.model"></th>
+                      <th scope="col" data-i18n="ui.reason"></th>
+                      <th scope="col" class="numeric" data-i18n="ui.tokens"></th>
+                      <th scope="col" data-i18n="ui.usage-date"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="pricing-rows"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+          <section id="settings" class="view" hidden>
+            <nav class="settings-nav" data-i18n-aria-label="ui.settings-sections">
+              <button type="button" data-settings-tab="appearance" class="selected" aria-current="page" data-i18n="ui.appearance"></button
+              ><button type="button" data-settings-tab="sound" data-i18n="ui.sound"></button
+              ><button type="button" data-settings-tab="bubble" data-i18n="ui.bubble"></button
+              ><button type="button" data-settings-tab="statistics" data-i18n="ui.statistics"></button
+              ><button type="button" data-settings-tab="instances" data-i18n="ui.instance"></button
+              ><button type="button" data-settings-tab="data" data-i18n="ui.data"></button>
+            </nav>
+            <form id="settings-form">
+              <section class="settings-pane" data-settings-pane="appearance">
+                <article class="panel settings-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.appearance-following"></h2>
+                      <p data-i18n="ui.change-how-dragongirl-looks-and-behaves-on"></p>
+                    </div>
+                  </div>
+                  <!-- 主题选项由管理窗口的主题注册表生成，切换时预览，保存后记住选择。 -->
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="interface-theme" data-i18n="theme.title"></label>
+                      <p id="interface-theme-description" data-i18n="theme.description"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select id="interface-theme" name="dashboardTheme" aria-describedby="interface-theme-description"></select>
+                    </div>
+                  </div>
+                  <div class="setting-row" id="startup-setting">
+                    <div class="setting-copy">
+                      <label for="startup-mode" data-i18n="ui.startup-mode"></label>
+                      <p id="startup-description" data-i18n="ui.follow-codex-to-show-dragongirl-when-it"></p>
+                      <p id="startup-status" role="status"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select id="startup-mode" name="startupMode" aria-describedby="startup-description startup-status">
+                        <option value="manual" data-i18n="ui.start-manually"></option>
+                        <option value="login" data-i18n="ui.start-at-login"></option>
+                        <option value="codex" data-i18n="ui.start-with-codex"></option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row" data-native-desktop>
+                    <div class="setting-copy">
+                      <label for="display-mode" data-i18n="ui.display-mode"></label>
+                      <p data-i18n="ui.follow-an-application-window-or-stay-on"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select name="mode" id="display-mode">
+                        <option value="follow" data-i18n="ui.follow-application-window"></option>
+                        <option value="desktop" data-i18n="ui.standalone-desktop"></option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="render-mode">运行模式</label>
+                      <p id="render-status" role="status">正在读取当前运行模式…</p>
+                    </div>
+                    <div class="setting-control" id="render-controls">
+                      <select name="renderMode" id="render-mode" aria-describedby="render-status">
+                        <option value="normal">普通模式 · 开启 GPU 加速</option>
+                        <option value="low-memory">低内存模式 · 关闭 GPU 加速</option>
+                      </select>
+                      <button type="button" id="restart-pet" class="primary" aria-describedby="render-status"
+                        hidden disabled>重启挂件</button>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="selected-home" data-i18n="ui.linked-instance"></label>
+                      <p data-i18n="ui.choose-which-instance-the-main-companion-displays"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select name="selectedHome" id="selected-home">
+                        <option value="" data-i18n="ui.follow-the-active-instance"></option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row" data-native-desktop>
+                    <div class="setting-copy">
+                      <label for="multiple-pets" data-i18n="ui.companion-per-instance"></label>
+                      <p data-i18n="ui.show-a-companion-for-each-running-instance"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="multiple-pets"
+                        name="multiplePets"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="show-pro-five-hour-quota" data-i18n="ui.show-pro-s-5-hour-quota"></label>
+                      <p id="pro-five-hour-quota-hint" data-i18n="ui.when-pro-reports-only-a-weekly-quota"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="show-pro-five-hour-quota"
+                        name="showProFiveHourQuota"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                        aria-describedby="pro-five-hour-quota-hint"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="character-scale" data-i18n="ui.companion-size"></label>
+                      <p data-i18n="ui.resize-the-companion-and-keep-the-bubble"></p>
+                    </div>
+                    <div class="setting-control range-control">
+                      <input
+                        id="character-scale"
+                        name="scale"
+                        type="range"
+                        min="0.5"
+                        max="1.5"
+                        step="0.05"
+                        value="1"
+                      /><output id="scale-label" for="character-scale">100%</output>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="snap-enabled" data-i18n="ui.snap-to-edges"></label>
+                      <p id="snap-enabled-hint" data-i18n="ui.snap-to-a-nearby-screen-edge-after"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="snap-enabled"
+                        name="snapEnabled"
+                        aria-describedby="snap-enabled-hint"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="character-auto-flip" data-i18n="ui.auto-facing"></label>
+                      <p data-i18n="ui.face-inward-after-dragging-in-follow-mode"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="character-auto-flip"
+                        name="autoFlip"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="character-flip" data-i18n="ui.flip-manually"></label>
+                      <p data-i18n="ui.reverse-the-current-direction-turn-off-auto"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="character-flip"
+                        name="flip"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="character-motion" data-i18n="ui.motion-feedback"></label>
+                      <p data-i18n="ui.make-the-companion-spring-back-on-click"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="character-motion"
+                        name="motion"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="dragon-frame-rate" data-i18n="ui.dragon-frame-rate"></label>
+                      <p id="dragon-frame-rate-hint" data-i18n="ui.dragon-frame-rate-hint"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select name="dragonFrameRate" id="dragon-frame-rate" aria-describedby="dragon-frame-rate-hint">
+                        <option value="auto" data-i18n="ui.frame-rate-auto"></option>
+                        <option value="native" data-i18n="ui.frame-rate-native"></option>
+                        <option value="eco" data-i18n="ui.frame-rate-eco"></option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="eye-tracking" data-i18n="ui.eye-tracking"></label>
+                      <p data-i18n="ui.built-in-companions-follow-the-pointer-with"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="eye-tracking"
+                        name="eyeTracking"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="natural-blink" data-i18n="ui.natural-blinking"></label>
+                      <p data-i18n="ui.built-in-companions-gently-blink-from-time"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="natural-blink"
+                        name="blinkEnabled"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="dynamic-expressions" data-i18n="ui.animated-expressions"></label>
+                      <p data-i18n="ui.show-a-happy-expression-on-click-or"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="dynamic-expressions"
+                        name="expressionsEnabled"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.custom-companion-image"></span>
+                      <p data-i18n="ui.choose-a-character-image-with-a-transparent"></p>
+                    </div>
+                    <div class="setting-control button-group">
+                      <button type="button" id="import-character" data-i18n="ui.import-image"></button
+                      ><button type="button" id="reset-character" data-i18n="ui.restore-dragon"></button>
+                    </div>
+                  </div>
+                  <div class="setting-row" data-native-desktop>
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.window-permissions"></span>
+                      <p id="permission-status" data-i18n="ui.following-an-application-requires-access-to-its"></p>
+                    </div>
+                    <div class="setting-control">
+                      <button type="button" id="permission" data-i18n="ui.check-window-permissions"></button>
+                    </div>
+                  </div>
+                </article>
+              </section>
+              <section class="settings-pane" data-settings-pane="sound" hidden>
+                <article class="panel settings-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.sound"></h2>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="sound-enabled" data-i18n="ui.enable-sound"></label>
+                      <p data-i18n="ui.play-sounds-on-interaction-and-alerts"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="sound-enabled"
+                        name="soundEnabled"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="sound-volume" data-i18n="ui.master-volume"></label>
+                      <p data-i18n="ui.set-the-playback-volume-for-all-sounds"></p>
+                    </div>
+                    <div class="setting-control range-control">
+                      <input
+                        id="sound-volume"
+                        name="volume"
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                      /><output id="volume-label" for="sound-volume">35%</output>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="question-sound" data-i18n="ui.question-sound"></label>
+                      <p id="question-sound-hint" data-i18n="ui.question-sound-hint"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="question-sound" name="questionSound" type="checkbox" class="switch"
+                        role="switch" aria-describedby="question-sound-hint" />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="approval-sound" data-i18n="ui.approval-sound"></label>
+                      <p id="approval-sound-hint" data-i18n="ui.approval-sound-hint"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="approval-sound" name="approvalSound" type="checkbox" class="switch"
+                        role="switch" aria-describedby="approval-sound-hint" />
+                    </div>
+                  </div>
+                </article>
+                <article class="panel settings-panel">
+                  <div class="panel-heading">
+                    <div><h2 data-i18n="ui.sound-library"></h2><p data-i18n="ui.trim-local-audio-clips-to-use-for"></p></div>
+                    <div class="setting-control">
+                      <button id="import-audio" type="button" class="primary" data-i18n="ui.import-sound"></button>
+                    </div>
+                  </div>
+                  <details class="sound-catalog" id="sound-catalog">
+                    <summary>
+                      <span class="sound-catalog-marker" aria-hidden="true"></span>
+                      <span class="sound-catalog-label" data-i18n="ui.browse-all-sounds"></span>
+                      <span id="sound-library-count"></span>
+                    </summary>
+                    <ul id="sound-library-list" data-i18n-aria-label="ui.sound-library"></ul>
+                  </details>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.built-in-sounds"></span>
+                      <p id="audio-library-status" role="status" data-i18n="ui.checking-the-built-in-sound-library"></p>
+                    </div>
+                    <div class="setting-control">
+                      <button id="install-audio" type="button" data-i18n="ui.repair-built-in-sounds"></button>
+                    </div>
+                  </div>
+                </article>
+                <article class="panel">
+                  <div class="panel-heading">
+                    <div><h2 data-i18n="ui.event-sounds"></h2><p data-i18n="ui.choose-a-sound-and-volume-for-each"></p></div>
+                  </div>
+                  <div class="sound-table-heading">
+                    <span data-i18n="ui.event"></span><span data-i18n="ui.sound-2"></span><span data-i18n="ui.volume"></span><span></span><span data-i18n="ui.actions"></span>
+                  </div>
+                  <div id="sound-rows" class="sound-rows"></div>
+                </article>
+                <article class="panel settings-panel">
+                  <div class="panel-heading"><h2 data-i18n="ui.notifications-quiet-hours"></h2></div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="system-notifications" data-i18n="ui.system-notifications"></label>
+                      <p data-i18n="ui.notify-when-tasks-finish-or-quota-runs"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="system-notifications"
+                        name="notifications"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="task-check-seconds" data-i18n="ui.task-alert-check-interval"></label>
+                      <p data-i18n="ui.checks-every-2-60-seconds-independently-of"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input id="task-check-seconds" name="taskCheckSeconds" type="number" min="2" max="60" step="any" /><span
+                         data-i18n="ui.sec"></span
+                      >
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="reset-reminders" data-i18n="resets.reminders"></label>
+                      <p data-i18n="resets.reminders-description"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="reset-reminders" class="switch" type="checkbox" role="switch" />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="subagent-notifications" data-i18n="ui.subagent-completion-alerts"></label>
+                      <p data-i18n="ui.show-a-separate-alert-for-each-completed"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="subagent-notifications" name="subagentNotifications" type="checkbox" class="switch" role="switch" />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.quiet-hours"></span>
+                      <p data-i18n="ui.mute-the-companion-during-these-hours-leave"></p>
+                    </div>
+                    <div class="setting-control time-range">
+                      <div class="field">
+                        <label for="quiet-start" data-i18n="ui.start"></label
+                        ><input id="quiet-start" name="quietStart" type="time" />
+                      </div>
+                      <div class="field">
+                        <label for="quiet-end" data-i18n="ui.end"></label
+                        ><input id="quiet-end" name="quietEnd" type="time" />
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              </section>
+              <section class="settings-pane" data-settings-pane="bubble" hidden>
+                <article class="panel settings-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.bubble-alerts"></h2>
+                      <p data-i18n="ui.choose-which-quota-and-usage-limits-to"></p>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="low-quota" data-i18n="ui.low-quota-alert"></label>
+                      <p data-i18n="ui.notify-when-the-remaining-quota-falls-below"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input id="low-quota" name="lowQuota" type="number" min="0" max="100" /><span
+                        >%</span
+                      >
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="token-budget" data-i18n="ui.daily-token-budget"></label>
+                      <p data-i18n="ui.notify-when-local-token-usage-reaches-this"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input id="token-budget" name="tokenBudget" type="number" min="0" /><span data-i18n="ui.tokens"></span>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="cost-budget" data-i18n="ui.daily-cost-budget"></label>
+                      <p data-i18n="ui.notify-when-the-estimated-cost-reaches-this"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input id="cost-budget" name="costBudget" type="number" min="0" step="0.01" /><span
+                         data-i18n="ui.usd"></span
+                      >
+                    </div>
+                  </div>
+                  <!-- 点击气泡与提醒气泡沿用同一个桌宠偏好，保存后一起生效。 -->
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="speech-enabled" data-i18n="ui.show-bubble-on-click"></label>
+                      <p id="speech-enabled-hint" data-i18n="ui.show-bubble-on-click-description"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="speech-enabled" name="speechEnabled" type="checkbox" class="switch"
+                        role="switch" aria-describedby="speech-enabled-hint" />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="bubble-scale" data-i18n="ui.bubble-size"></label>
+                      <p id="bubble-scale-hint" data-i18n="ui.bubble-size-description"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select id="bubble-scale" name="bubbleScale" aria-describedby="bubble-scale-hint">
+                        <option value="auto" data-i18n="ui.bubble-follow-character"></option>
+                        <option value="1">100%</option>
+                        <option value="1.25">125%</option>
+                        <option value="1.5">150%</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="bubble-seconds" data-i18n="ui.bubble-duration"></label>
+                      <p data-i18n="ui.time-before-the-bubble-dismisses-itself"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input
+                        id="bubble-seconds"
+                        name="bubbleSeconds"
+                        type="number"
+                        min="1"
+                        max="120"
+                      /><span data-i18n="ui.sec"></span>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="pinned-bubble" data-i18n="ui.keep-bubble-visible"></label>
+                      <p data-i18n="ui.dismiss-the-bubble-manually"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input
+                        id="pinned-bubble"
+                        name="pinnedBubble"
+                        type="checkbox"
+                        class="switch"
+                        role="switch"
+                      />
+                    </div>
+                  </div>
+                </article>
+                <article class="panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.bubble-content"></h2>
+                      <p data-i18n="ui.edit-the-text-or-use-the-buttons"></p>
+                    </div>
+                  </div>
+                  <label class="visually-hidden" for="bubble-template" data-i18n="ui.bubble-text"></label
+                  ><textarea id="bubble-template" name="bubbleTemplate" rows="4"></textarea>
+                  <div class="template-inserts">
+                    <span data-i18n="ui.insert-field"></span><button type="button" data-insert="实例" data-i18n="ui.instance-name"></button
+                    ><button type="button" data-insert="套餐" data-i18n="ui.current-plan"></button
+                    ><button type="button" data-insert="额度" data-i18n="ui.remaining-quota"></button
+                    ><button type="button" data-insert="今日用量" data-i18n="ui.today-s-usage"></button
+                    ><button type="button" data-insert="任务状态" data-i18n="ui.task-status"></button>
+                  </div>
+                </article>
+              </section>
+              <section class="settings-pane" data-settings-pane="statistics" hidden>
+                <article class="panel settings-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.statistics-preferences"></h2>
+                      <p data-i18n="ui.set-refresh-intervals-the-reporting-time-zone"></p>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="refresh-seconds" data-i18n="ui.account-refresh-interval"></label>
+                      <p data-i18n="ui.how-often-to-fetch-quota-for-each"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input
+                        id="refresh-seconds"
+                        name="refreshSeconds"
+                        type="number"
+                        min="30"
+                        max="3600"
+                      /><span data-i18n="ui.sec"></span>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="scan-seconds" data-i18n="ui.log-check-interval"></label>
+                      <p data-i18n="ui.how-often-to-check-for-new-log"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input id="scan-seconds" name="scanSeconds" type="number" min="5" max="300" /><span
+                         data-i18n="ui.sec"></span
+                      >
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="timezone" data-i18n="ui.ledger-time-zone"></label>
+                      <p data-i18n="ui.daily-totals-start-at-midnight-in-this"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select name="timezone" id="timezone" data-search="ui.search-time-zone">
+                        <option value="system"></option>
+                        <option value="Asia/Shanghai" data-i18n="ui.beijing"></option>
+                        <option value="UTC" data-i18n="ui.utc"></option>
+                        <option value="Asia/Tokyo" data-i18n="ui.tokyo"></option>
+                        <option value="America/Los_Angeles" data-i18n="ui.los-angeles"></option>
+                        <option value="Europe/London" data-i18n="ui.london"></option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="currency" data-i18n="ui.currency"></label>
+                      <p data-i18n="ui.applies-to-estimated-costs"></p>
+                    </div>
+                    <div class="setting-control">
+                      <select name="currency" id="currency">
+                        <option value="USD" data-i18n="ui.usd"></option>
+                        <option value="CNY" data-i18n="ui.chinese-yuan"></option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="exchange-rate" data-i18n="ui.reference-exchange-rate"></label>
+                      <p data-i18n="ui.chinese-yuan-per-us-dollar"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input
+                        id="exchange-rate"
+                        name="exchangeRate"
+                        type="number"
+                        min="0.001"
+                        step="0.001"
+                      /><span data-i18n="ui.cny"></span>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="retention-days" data-i18n="ui.record-retention"></label>
+                      <p data-i18n="ui.enter-0-to-keep-local-records-indefinitely"></p>
+                    </div>
+                    <div class="setting-control input-unit">
+                      <input
+                        id="retention-days"
+                        name="retentionDays"
+                        type="number"
+                        min="0"
+                        max="3650"
+                      /><span data-i18n="ui.days"></span>
+                    </div>
+                  </div>
+                </article>
+                <article class="panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.custom-model-prices"></h2>
+                      <p data-i18n="ui.enter-prices-in-us-dollars-per-million"></p>
+                    </div>
+                  </div>
+                  <div class="price-editor">
+                    <div class="field span-two">
+                      <label for="price-model" data-i18n="ui.model-name"></label
+                      ><input id="price-model" data-i18n-placeholder="ui.enter-the-exact-model-name" />
+                    </div>
+                    <div class="field span-two">
+                      <label for="price-effective" data-i18n="ui.effective-date"></label
+                      ><input id="price-effective" type="date" />
+                    </div>
+                    <div class="field">
+                      <label for="price-input" data-i18n="ui.input-rate"></label
+                      ><input id="price-input" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                    <div class="field">
+                      <label for="price-cached" data-i18n="ui.cache-read"></label
+                      ><input id="price-cached" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                    <div class="field">
+                      <label for="price-output" data-i18n="ui.output-rate"></label
+                      ><input id="price-output" type="number" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                    <div class="field">
+                      <label for="price-write" data-i18n="ui.cache-write"></label
+                      ><input
+                        id="price-write"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        data-i18n-placeholder="ui.use-input-rate"
+                      />
+                    </div>
+                    <div class="field">
+                      <label for="price-fast" data-i18n="ui.fast-mode-multiplier"></label
+                      ><input id="price-fast" type="number" min="0" step="0.1" value="1" />
+                    </div>
+                    <div class="field">
+                      <label for="price-flex" data-i18n="ui.flex-mode-multiplier"></label
+                      ><input id="price-flex" type="number" min="0" step="0.1" value="1" />
+                    </div>
+                    <div class="setting-control price-submit span-two">
+                      <button type="button" id="save-price" data-i18n="ui.add-or-update-price"></button>
+                    </div>
+                  </div>
+                  <div id="price-list"></div>
+                  <p class="panel-note">
+                    <span data-i18n="ui.built-in-rates-are-matched-by-usage"></span>
+                    <span id="price-date"></span>
+                  </p>
+                </article>
+              </section>
+              <section class="settings-pane" data-settings-pane="instances" hidden>
+                <article class="panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.manage-instances"></h2>
+                      <p data-i18n="ui.customize-display-names-and-visibility-source-data"></p>
+                    </div>
+                    <div class="setting-control">
+                      <button type="button" id="settings-add-home" data-i18n="ui.add-folder"></button>
+                    </div>
+                  </div>
+                  <div class="setting-row instance-api-usage">
+                    <div class="setting-copy">
+                      <label for="settings-api-instance" data-i18n="api-usage.optional-heading"></label>
+                      <p id="settings-api-description" data-i18n="api-usage.optional-description"></p>
+                    </div>
+                    <div class="setting-control button-group instance-api-actions">
+                      <select id="settings-api-instance" aria-describedby="settings-api-description"></select>
+                      <button type="button" id="settings-api-configure" data-i18n="api-usage.configure" disabled></button>
+                    </div>
+                  </div>
+                  <div class="instance-table-heading">
+                    <span data-i18n="ui.instance-and-folder"></span><span data-i18n="ui.display-name"></span><span data-i18n="ui.actions"></span>
+                  </div>
+                  <div id="instance-settings"></div>
+                </article>
+              </section>
+              <section class="settings-pane" data-settings-pane="data" hidden>
+                <article class="panel settings-panel">
+                  <div class="panel-heading">
+                    <div>
+                      <h2 data-i18n="ui.data-maintenance"></h2>
+                      <p data-i18n="ui.manage-dragongirl-settings-and-the-local-ledger"></p>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.settings-file"></span>
+                      <p data-i18n="ui.imported-settings-become-a-draft-save-the"></p>
+                    </div>
+                    <div class="setting-control button-group">
+                      <button type="button" id="export-settings" data-i18n="ui.export-settings"></button
+                      ><button type="button" id="import-settings" data-i18n="ui.import-settings"></button>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.ledger-backup"></span>
+                      <p data-i18n="ui.save-current-usage-records-for-recovery"></p>
+                    </div>
+                    <div class="setting-control">
+                      <button type="button" id="backup" data-i18n="ui.back-up-ledger"></button>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.rebuild-usage-index"></span>
+                      <p data-i18n="ui.back-up-the-database-then-rebuild-from"></p>
+                    </div>
+                    <div class="setting-control">
+                      <button type="button" id="rebuild" data-i18n="ui.back-up-and-rebuild"></button>
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <span class="setting-label" data-i18n="ui.diagnostics"></span>
+                      <p data-i18n="ui.export-connection-and-runtime-status-without-conversation"></p>
+                    </div>
+                    <div class="setting-control">
+                      <button type="button" id="diagnostics" data-i18n="ui.export-diagnostics"></button>
+                    </div>
+                  </div>
+                </article>
+              </section>
+            </form>
+          </section>
+          <section id="dragon-config" class="view" aria-labelledby="title" hidden>
+            <div class="companion-chooser" id="companion-chooser" role="group" data-i18n-aria-label="ui.switch-desktop-companion"></div>
+            <!-- 两组部件卡围绕当前立绘，选项在下方展开。 -->
+            <div class="dragon-wardrobe">
+              <div class="dragon-equipment" id="dragon-equipment-left" role="group" data-i18n-aria-label="ui.left-accessories"></div>
+              <figure class="dragon-preview">
+                <canvas id="dragon-config-portrait" role="img" data-i18n-aria-label="ui.dragongirl-preview" width="1330" height="1182"></canvas>
+              </figure>
+              <div class="dragon-equipment" id="dragon-equipment-right" role="group" data-i18n-aria-label="ui.right-accessories"></div>
+            </div>
+            <div class="dragon-gear-picker" hidden>
+              <button type="button" class="dragon-outfit-page" data-page="previous" data-i18n-aria-label="ui.previous-outfits" data-i18n-title="ui.previous-outfits" aria-controls="dragon-gear-options">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
+              </button>
+              <div class="dragon-gear-options" id="dragon-gear-options" role="group"></div>
+              <button type="button" class="dragon-outfit-page" data-page="next" data-i18n-aria-label="ui.next-outfits" data-i18n-title="ui.next-outfits" aria-controls="dragon-gear-options">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5" /></svg>
+              </button>
+            </div>
+          </section>
+          <section id="reset-tracker" class="view" aria-labelledby="title" hidden>
+            <div class="panel reset-latest">
+              <div class="reset-latest-heading">
+                <h2 data-i18n="resets.last"></h2><span id="reset-last-kind" class="reset-kind" hidden></span>
+              </div>
+              <button id="reset-last-link" class="reset-post-button" type="button" hidden data-i18n="resets.original"></button>
+              <strong id="reset-last-relative" class="reset-hero-figure">—</strong>
+              <time id="reset-last-time">—</time>
+            </div>
+
+            <article id="reset-scheduled" class="panel reset-scheduled" hidden>
+              <div>
+                <h2 data-i18n="resets.scheduled"></h2>
+                <p id="reset-scheduled-time"></p>
+                <p id="reset-scheduled-text" class="reset-message"></p>
+                <div id="reset-scheduled-original" class="reset-original" hidden>
+                  <span class="reset-original-label" data-i18n="resets.english-original"></span><p class="reset-original-text"></p>
+                </div>
+              </div>
+              <button id="reset-scheduled-link" class="reset-post-button" type="button" data-i18n="resets.original"></button>
+            </article>
+
+            <div class="metrics reset-metrics">
+              <div class="metric"><span class="metric-label" data-i18n="resets.count"></span><strong id="reset-count" class="metric-value">—</strong></div>
+              <div class="metric"><span class="metric-label" data-i18n="resets.average"></span><strong id="reset-average" class="metric-value">—</strong></div>
+              <div class="metric"><span class="metric-label" data-i18n="resets.longest"></span><strong id="reset-longest" class="metric-value">—</strong></div>
+            </div>
+
+            <section class="panel reset-calendar" aria-labelledby="reset-calendar-title">
+              <div class="panel-heading">
+                <div class="reset-calendar-heading"><h2 id="reset-calendar-title" data-i18n="resets.calendar"></h2><span id="reset-timezone" class="hint"></span></div>
+                <div class="reset-legend">
+                  <span><i class="reset-swatch" data-kind="regular" aria-hidden="true"></i><span data-i18n="resets.regular"></span></span>
+                  <span><i class="reset-swatch" data-kind="banked" aria-hidden="true"></i><span data-i18n="resets.banked"></span></span>
+                  <span><i class="reset-swatch" data-kind="both" aria-hidden="true"></i><span data-i18n="resets.both"></span></span>
+                  <span><i class="reset-swatch" aria-hidden="true"></i><span data-i18n="resets.no-record"></span></span>
+                </div>
+              </div>
+              <div id="reset-heatmap" class="reset-heatmap" hidden>
+                <div id="reset-weekdays" class="reset-weekdays" aria-hidden="true"></div>
+                <div id="reset-calendar-scroll" class="reset-calendar-scroll">
+                  <div id="reset-months" class="reset-months" aria-hidden="true"></div>
+                  <div id="reset-days" class="reset-days" aria-labelledby="reset-calendar-title" role="group"></div>
+                </div>
+              </div>
+              <!-- 同日有两种重置时可以分别打开每条原帖。 -->
+              <div id="reset-day-picker" class="reset-day-picker" popover="auto" role="dialog" aria-labelledby="reset-picker-date">
+                <h3 id="reset-picker-date"></h3>
+                <div id="reset-picker-posts" class="reset-picker-posts"></div>
+              </div>
+            </section>
+
+            <section class="reset-announcements" aria-labelledby="reset-announcements-title">
+              <div class="section-heading">
+                <h2 id="reset-announcements-title" data-i18n="resets.announcements"></h2>
+                <div class="reset-source"><span data-i18n="resets.source"></span>
+                  <button id="reset-source" class="reset-source-link" type="button">Codex Resets ↗</button></div>
+              </div>
+              <ol id="reset-announcements" class="reset-records" role="list"></ol>
+              <p id="reset-empty" class="reset-empty hint" hidden data-i18n="resets.empty"></p>
+            </section>
+          </section>
+          <section id="changelog" class="view" aria-labelledby="title" hidden>
+            <ol class="release-timeline" id="release-timeline" role="list"></ol>
+          </section>
+          <footer class="page-footer"><span id="updated"></span></footer>
+        </div>
+      </div>
+      <div class="save-bar" id="settings-save-bar" hidden>
+        <div>
+          <span id="dirty-hint" role="status" data-i18n="ui.changes-take-effect-when-saved"></span>
+          <div class="button-group">
+            <button type="button" id="reset-settings" class="text-button" data-i18n="ui.restore-defaults"></button
+            ><button type="button" id="cancel-settings" data-i18n="ui.discard-changes"></button
+            ><button type="submit" form="settings-form" id="save-settings" class="primary" data-i18n="ui.save-settings"></button>
+          </div>
+        </div>
+      </div>
+    </main>
+    <dialog id="api-usage-dialog" class="sound-dialog api-usage-dialog" aria-labelledby="api-usage-title">
+      <header class="sound-dialog-head">
+        <div><h2 id="api-usage-title" data-i18n="api-usage.configure"></h2><p id="api-usage-instance" class="hint"></p></div>
+        <button id="api-usage-close" type="button" data-i18n-aria-label="api-usage.close">×</button>
+      </header>
+      <form id="api-usage-form">
+        <div class="sound-dialog-body api-usage-fields">
+          <div class="api-usage-field"><label for="api-usage-type" data-i18n="api-usage.source"></label>
+            <select name="type" id="api-usage-type">
+              <option value="sub2api" data-i18n="api-usage.source-sub2api"></option>
+              <option value="new-api-key" data-i18n="api-usage.source-new-api-key"></option>
+              <option value="new-api" data-i18n="api-usage.source-new-api"></option>
+              <option value="custom" data-i18n="api-usage.source-custom"></option>
+              <option value="openai" data-i18n="api-usage.source-openai"></option>
+            </select>
+          </div>
+          <p class="hint" data-api-group="sub2api" data-i18n="api-usage.help-sub2api"></p>
+          <p class="hint" data-api-group="new-api-key" data-i18n="api-usage.help-new-api-key" hidden></p>
+          <p class="hint" data-api-group="new-api" data-i18n="api-usage.help-new-api" hidden></p>
+          <p class="hint" data-api-group="custom" data-i18n="api-usage.help-custom" hidden></p>
+          <p class="hint" data-api-group="openai" data-i18n="api-usage.help-openai" hidden></p>
+          <label data-api-group="sub2api new-api-key new-api custom"><span id="api-usage-url-label"></span>
+            <input name="url" type="url" maxlength="4096" autocomplete="off" spellcheck="false" />
+          </label>
+          <label data-api-group="openai" hidden><span data-i18n="api-usage.project"></span>
+            <input name="projectId" type="text" placeholder="proj_…" maxlength="240" autocomplete="off" spellcheck="false" />
+          </label>
+          <label data-api-group="new-api" hidden><span data-i18n="api-usage.user-id"></span>
+            <input name="userId" type="text" inputmode="numeric" autocomplete="off" />
+          </label>
+          <div class="api-usage-grid" data-api-group="custom" hidden>
+            <div class="api-usage-field"><label for="api-usage-method" data-i18n="api-usage.method"></label>
+              <select name="method" id="api-usage-method"><option>GET</option><option>POST</option></select>
+            </div>
+            <div class="api-usage-field"><label for="api-usage-auth" data-i18n="api-usage.auth"></label>
+              <select name="auth" id="api-usage-auth">
+                <option value="bearer" data-i18n="api-usage.auth-bearer"></option>
+                <option value="header" data-i18n="api-usage.auth-header"></option>
+                <option value="query" data-i18n="api-usage.auth-query"></option>
+                <option value="none" data-i18n="api-usage.auth-none"></option>
+              </select>
+            </div>
+          </div>
+          <label data-api-group="custom" data-api-condition="authName" hidden><span id="api-usage-auth-name"></span>
+            <input name="authName" type="text" autocomplete="off" spellcheck="false" />
+          </label>
+          <label data-api-condition="secret"><span id="api-usage-secret-label"></span>
+            <input name="secret" type="password" maxlength="8192" autocomplete="off" spellcheck="false" />
+          </label>
+          <p id="api-usage-saved-credential" class="hint" data-i18n="api-usage.saved-credential" hidden></p>
+          <p class="hint" data-api-condition="query" data-api-group="custom" data-i18n="api-usage.query-warning" hidden></p>
+          <label data-api-group="custom" data-api-condition="post" hidden><span data-i18n="api-usage.body"></span>
+            <textarea name="body" rows="2" maxlength="16384" placeholder="{}" autocomplete="off" spellcheck="false"></textarea>
+          </label>
+          <div class="api-usage-grid" data-api-group="custom" hidden>
+            <label><span data-i18n="api-usage.balance-path"></span><input name="balance" placeholder="data.balance" autocomplete="off" spellcheck="false" /></label>
+            <label><span data-i18n="api-usage.used-path"></span><input name="used" placeholder="data.used" autocomplete="off" spellcheck="false" /></label>
+            <label><span data-i18n="api-usage.limit-path"></span><input name="limit" placeholder="data.limit" autocomplete="off" spellcheck="false" /></label>
+            <label><span data-i18n="api-usage.tokens-path"></span><input name="tokens" placeholder="data.tokens" autocomplete="off" spellcheck="false" /></label>
+            <label><span data-i18n="api-usage.requests-path"></span><input name="requests" placeholder="data.requests" autocomplete="off" spellcheck="false" /></label>
+          </div>
+          <!-- 原有字段可继续查询，只有明示确认的无窗口计量参加估算。 -->
+          <div class="api-usage-grid" data-api-group="custom" hidden>
+            <label><span data-i18n="api-usage.estimate-meter"></span><select name="meter" id="api-usage-meter">
+              <option value="" data-i18n="api-usage.estimate-meter-none"></option>
+              <option value="used" data-i18n="api-usage.estimate-meter-used"></option>
+              <option value="balance" data-i18n="api-usage.estimate-meter-balance"></option>
+              <option value="used-balance" data-i18n="api-usage.estimate-meter-both"></option>
+            </select></label>
+            <label><span data-i18n="api-usage.estimate-scope"></span><select name="scope" id="api-usage-scope">
+              <option value="" data-i18n="api-usage.estimate-scope-unspecified"></option>
+              <option value="account" data-i18n="api-usage.scope-account"></option>
+              <option value="key" data-i18n="api-usage.scope-key"></option>
+            </select></label>
+          </div>
+          <p class="hint" data-api-group="custom" data-i18n="api-usage.estimate-meter-hint" hidden></p>
+          <!-- 换算字段可一起留空，点数保留站点的原始计量口径。 -->
+          <div class="api-usage-grid">
+            <label data-api-group="new-api-key new-api" hidden><span data-i18n="api-usage.divisor"></span>
+              <input name="divisor" type="number" min="0.000001" step="any" placeholder="500000" />
+            </label>
+            <label data-api-group="new-api-key new-api custom" hidden><span data-i18n="api-usage.unit"></span>
+              <input name="unit" type="text" maxlength="12" placeholder="USD" autocomplete="off" spellcheck="false" />
+            </label>
+          </div>
+          <p id="api-usage-message" class="hint" role="status" hidden></p>
+        </div>
+        <footer class="sound-dialog-footer">
+          <button id="api-usage-remove" class="text-button" type="button" data-i18n="api-usage.remove" hidden></button>
+          <button id="api-usage-save" type="submit" class="primary" data-i18n="api-usage.save"></button>
+        </footer>
+      </form>
+    </dialog>
+    <!-- 原生模态弹窗处理焦点约束与 Escape，关闭窗口不会取消后台下载。 -->
+    <!-- 文件选择与编辑独立于设置表单，导入音效无需先提交其他偏好。 -->
+    <input id="audio-source-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.aif,.aiff,.opus,.webm" hidden />
+    <dialog id="audio-editor" class="sound-dialog" aria-labelledby="audio-editor-title">
+      <header class="sound-dialog-head">
+        <h2 id="audio-editor-title" data-i18n="ui.trim-sound"></h2>
+        <button id="audio-editor-close" type="button" data-i18n-aria-label="ui.close-the-sound-editor">×</button>
+      </header>
+      <div class="sound-dialog-body">
+        <div class="wave-heading"><span data-i18n="ui.audio-waveform"></span><output id="audio-selection-length" for="audio-start audio-end"></output></div>
+        <div id="audio-wave" class="audio-wave">
+          <canvas aria-hidden="true"></canvas>
+          <div class="wave-selection"></div>
+          <button type="button" class="wave-handle" data-edge="start" role="slider" aria-valuemin="0" data-i18n-aria-label="ui.selection-start"></button>
+          <button type="button" class="wave-handle" data-edge="end" role="slider" aria-valuemin="0" data-i18n-aria-label="ui.selection-end"></button>
+          <div class="wave-playhead" hidden></div>
+        </div>
+        <div class="wave-ruler" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="clip-times">
+          <label><span data-i18n="ui.start-seconds"></span><input id="audio-start" type="number" min="0" step=".001" /></label>
+          <label><span data-i18n="ui.end-seconds"></span><input id="audio-end" type="number" min="0" step=".001" /></label>
+        </div>
+        <label class="clip-name" for="audio-clip-name" data-i18n="ui.sound-name"></label>
+        <input id="audio-clip-name" type="text" maxlength="80" autocomplete="off" />
+      </div>
+      <footer class="sound-dialog-footer">
+        <button type="button" id="audio-preview" data-i18n="ui.preview-selection"></button>
+        <div><button type="button" id="audio-cancel" data-i18n="ui.cancel"></button>
+          <button type="button" id="audio-save" class="primary" data-i18n="ui.save-to-sound-library"></button></div>
+      </footer>
+    </dialog>
+    <dialog id="audio-rename" class="sound-dialog" aria-labelledby="audio-rename-title">
+      <form method="dialog">
+        <div class="sound-dialog-body"><h2 id="audio-rename-title" data-i18n="ui.rename-sound"></h2>
+          <label class="clip-name" for="audio-new-name" data-i18n="ui.sound-name"></label>
+          <input type="text" id="audio-new-name" maxlength="80" required /></div>
+        <footer class="sound-dialog-footer"><button id="audio-rename-cancel" type="button" data-i18n="ui.cancel"></button>
+          <button class="primary" type="submit" data-i18n="ui.save-name"></button></footer>
+      </form>
+    </dialog>
+    <dialog id="app-update-dialog" aria-labelledby="update-heading">
+      <header class="update-hero">
+        <div class="update-hero-copy">
+          <span class="update-kicker"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 9v5m0-9v1M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z"/></svg><span data-i18n="ui.software-update"></span></span>
+          <h2 id="update-heading" data-i18n="ui.new-version-available"></h2>
+          <div class="update-versions"><span id="update-current"></span>
+            <span id="update-arrow" aria-hidden="true">→</span><strong id="update-next"></strong></div>
+        </div>
+        <div class="update-art" aria-hidden="true"><img src="../../assets/characters/codex-dragon-girl.png" alt="" /></div>
+        <button class="update-close" id="update-close" type="button" data-i18n-aria-label="ui.close-the-update-window" autofocus>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8"/></svg></button>
+      </header>
+      <div class="update-body">
+        <section>
+          <div class="update-section-heading"><h3 data-i18n="ui.what-s-new"></h3><time id="update-date"></time></div>
+          <div id="update-notes" tabindex="0"></div>
+        </section>
+        <p id="update-message" role="status" hidden></p>
+      </div>
+      <footer class="update-footer">
+        <button id="update-release" class="text-button" type="button"><span data-i18n="ui.github-release-page"></span> <span aria-hidden="true">↗</span></button>
+        <button id="update-primary" class="primary" type="button"></button>
+      </footer>
+    </dialog>
+    <!-- 历史正文与版本号由本地语言包和已筛选的 GitHub 发布数据组成。 -->
+    <template id="release-card">
+      <li class="release-entry">
+        <time class="release-date"><strong></strong><small></small></time>
+        <span class="release-node" aria-hidden="true"></span>
+        <article class="release-card">
+          <div class="release-art" aria-hidden="true" hidden>
+            <img src="../../assets/characters/codex-dragon-girl.png" alt="" />
+          </div>
+          <div class="release-copy">
+            <div class="release-header"><span class="release-version"></span><span class="release-status"></span></div>
+            <h2></h2>
+            <div class="release-notes"></div>
+          </div>
+          <button class="release-link" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13 5h6v6m0-6-8 8m-1-7H6a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4" />
+            </svg>
+          </button>
+        </article>
+      </li>
+    </template>
+    <div id="chart-tooltip" class="chart-tooltip" role="tooltip" hidden></div>
+    <script type="module" src="bridge.js"></script>
+  </body>
+</html>

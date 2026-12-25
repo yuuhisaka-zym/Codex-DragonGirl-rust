@@ -1,0 +1,232 @@
+/* 管理窗口主题使用同一套语义变量。新增主题时注册主题，再为同一组变量提供配色。 */
+:root {
+  color-scheme: light;
+
+  --window-background: #f6f7f9;
+  --surface: #fff;
+  --surface-raised: #fff;
+  --surface-inset: #fafbfc;
+  --surface-subtle: #f7f8fa;
+  --control-background: #fff;
+  --control-hover: #f4f5f7;
+  --control-active: #eceef3;
+  --border: #e5e7ed;
+  --border-subtle: #eff0f4;
+  --control-border: #d9dde5;
+  --control-border-hover: #c4c9d4;
+
+  --text: #292c36;
+  --text-body: #545967;
+  --text-secondary: #727783;
+  --text-muted: #9398a3;
+  --text-disabled: #a2a7b1;
+  --accent: #7561ad;
+  --accent-hover: #66529d;
+  --accent-ink: #fff;
+  --accent-strong: #5e4486;
+  --accent-muted: #7e6b9d;
+  --accent-soft: #f0ecf8;
+  --accent-subtle: #f8f4fc;
+  --accent-border: #d6c9eb;
+  --accent-selection: #eaddf8;
+  --focus-ring: #b6a5df66;
+  --focus-border: #a996cd;
+  --focus-glow: #b9a9d922;
+
+  --success-text: #5a9486;
+  --warning-text: #93613b;
+  --warning-background: #fbf6ef;
+  --error-text: #ad3b43;
+  --error-border: #eac7cd;
+  --tooltip-background: #3d3749;
+  --tooltip-text: #fff;
+  --scrim: #29243950;
+  --shadow-subtle: #292c3610;
+  --shadow-raised: #2930401a;
+  --shadow-floating: #20223024;
+  --shadow-dialog: #2e1e4a36;
+  --accent-shadow: #7561ad16;
+
+  --track: #f0f1f5;
+  --switch-track: #e3e6ed;
+  --switch-border: #d4d8e0;
+  --switch-thumb: #fff;
+  --range-fill: #9f8bc9;
+  --range-border: #bdb0d4;
+  --quota-fill: #aa98ce;
+  --quota-warning: #cfad7b;
+  --quota-critical: #cc898c;
+  --chart-fill: #d4c9e8;
+  --chart-highlight: #9c88c2;
+  --chart-bucket: #b5a1d5;
+  --activity-0: #f0f1f4;
+  --activity-1: #ddd5ef;
+  --activity-2: #bba9dd;
+  --activity-3: #947ac6;
+  --activity-4: #69509e;
+
+  --brand-background: #f4f0fb;
+  --brand-highlight: #e7def6;
+  --decoration-line: #cfbcdf;
+  --decoration-dot: #9171c2;
+  --decoration-glow: #ab82e65c;
+
+  --wave-ink: #bab8c6;
+  --wave-axis: #d1cddc;
+  --wave-selection: #8f73c622;
+  --wave-playhead: #473560;
+}
+
+:root[data-dashboard-theme='dark'] {
+  color-scheme: dark;
+
+  --window-background: #171620;
+  --surface: #23212e;
+  --surface-raised: #2d2a3a;
+  --surface-inset: #1d1c27;
+  --surface-subtle: #282634;
+  --control-background: #282634;
+  --control-hover: #343044;
+  --control-active: #403950;
+  --border: #393547;
+  --border-subtle: #343140;
+  --control-border: #514962;
+  --control-border-hover: #786a8c;
+
+  --text: #f0edf6;
+  --text-body: #ded7e9;
+  --text-secondary: #c1b7ce;
+  --text-muted: #a99db9;
+  --text-disabled: #91859f;
+  --accent: #c9b3fa;
+  --accent-hover: #ddcaff;
+  --accent-ink: #251936;
+  --accent-strong: #e3d0ff;
+  --accent-muted: #cfbae9;
+  --accent-soft: #382d50;
+  --accent-subtle: #2b2539;
+  --accent-border: #604e7a;
+  --accent-selection: #4c3868;
+  --focus-ring: #c1a8f4a6;
+  --focus-border: #a98cd9;
+  --focus-glow: #ad90ed29;
+
+  --success-text: #85c4b0;
+  --warning-text: #ebc095;
+  --warning-background: #3c2d27;
+  --error-text: #f3a4ac;
+  --error-border: #704754;
+  --tooltip-background: #3c334e;
+  --tooltip-text: #fbf5ff;
+  --scrim: #0b0914b5;
+  --shadow-subtle: #0a071a3b;
+  --shadow-raised: #0a071a5c;
+  --shadow-floating: #0a071a8c;
+  --shadow-dialog: #080612b3;
+  --accent-shadow: #0d071e68;
+
+  --track: #3b344b;
+  --switch-track: #423a52;
+  --switch-border: #61566e;
+  --switch-thumb: #f6efff;
+  --range-fill: #ae92e4;
+  --range-border: #736085;
+  --quota-fill: #b095e5;
+  --quota-warning: #d5ab71;
+  --quota-critical: #e38f9f;
+  --chart-fill: #987cc6;
+  --chart-highlight: #c6a9fd;
+  --chart-bucket: #b397e2;
+  --activity-0: #302b3e;
+  --activity-1: #52436e;
+  --activity-2: #795ca4;
+  --activity-3: #a682d7;
+  --activity-4: #d8baff;
+
+  --brand-background: #332b45;
+  --brand-highlight: #463658;
+  --decoration-line: #66527e;
+  --decoration-dot: #bb9aea;
+  --decoration-glow: #a680e47a;
+
+  --wave-ink: #827792;
+  --wave-axis: #5d506b;
+  --wave-selection: #c7aaff24;
+  --wave-playhead: #e4ccff;
+}
+
+/* 角色配置的底色、描边、引线和发光统一从主题读取。 */
+#dragon-config {
+  --gear-identity: var(--accent);
+  --gear-card-surface: var(--accent-subtle);
+  --gear-card-text: var(--text-body);
+  --gear-chooser-border: var(--border);
+  --gear-chooser-hover-border: var(--accent-border);
+  --gear-chooser-hover: var(--control-hover);
+  --gear-slot-shadow: var(--accent-shadow);
+  --gear-rail-dot: var(--surface);
+  --gear-portrait-glow: var(--decoration-glow);
+  --gear-page-text: var(--accent-muted);
+  --gear-page-hover-text: var(--accent-strong);
+  --gear-page-hover-fill: var(--accent-soft);
+  --gear-page-hover-border: var(--focus-border);
+  --gear-swatch-ring: var(--control-border-hover);
+
+  --rail: color-mix(in oklab, var(--gear-identity) 60%, var(--surface));
+  --rail-active: var(--gear-identity);
+  --rail-dot-active: color-mix(in oklab, var(--gear-identity) 74%, var(--surface));
+  --gear-border: color-mix(in oklab, var(--gear-identity) 30%, var(--surface));
+  --gear-highlight-border: color-mix(in oklab, var(--gear-identity) 66%, var(--surface));
+  --gear-highlight-fill: color-mix(in oklab, var(--gear-identity) 14%, var(--surface));
+  --gear-highlight-text: color-mix(in oklab, var(--gear-identity) 46%, var(--text));
+  --gear-highlight-shadow: color-mix(in srgb, var(--gear-identity) 18%, transparent);
+  --gear-slot-border: var(--gear-border);
+  --gear-focus-border: var(--gear-highlight-border);
+  --gear-choice-border: var(--gear-highlight-border);
+  --gear-choice-selected-fill: var(--gear-highlight-fill);
+  --gear-choice-inset: var(--gear-border);
+  --gear-choice-shadow: var(--gear-highlight-shadow);
+}
+
+/* 浅色沿用 1.9.1 的角色配色，包括悬停、选中及导线的原始色值。 */
+:root[data-dashboard-theme='light'] #dragon-config {
+  --gear-card-surface: #fcfaff;
+  --gear-card-text: #544761;
+  --gear-chooser-border: #e1dce8;
+  --gear-chooser-hover-border: #d0c7db;
+  --gear-chooser-hover: #f2eff6;
+  --gear-slot-shadow: #7153a013;
+  --gear-rail-dot: #fcf9ff;
+  --gear-portrait-glow: #9b8fdb70;
+  --gear-page-text: #745793;
+  --gear-page-hover-text: #503378;
+  --gear-page-hover-fill: #eee5f9;
+  --gear-page-hover-border: #b39ad6;
+  --gear-swatch-ring: #b7aac5;
+
+  --rail: #bda8d8;
+  --rail-active: #9870ce;
+  --rail-dot-active: #b591e7;
+  --gear-border: var(--character-border, #ded2ed);
+  --gear-highlight-border: var(--character-highlight-border, #af94d6);
+  --gear-highlight-fill: var(--character-highlight-fill, #eee5f9);
+  --gear-highlight-text: var(--character-highlight-text, #503378);
+  --gear-highlight-shadow: var(--character-highlight-shadow, #7750ae29);
+  --gear-slot-border: var(--character-border, #d7c8e9);
+  --gear-focus-border: var(--character-highlight-border, #b6a5df66);
+  --gear-choice-border: var(--character-highlight-border, #b39ad6);
+  --gear-choice-selected-fill: var(--character-highlight-fill, #f1eafa);
+  --gear-choice-inset: var(--character-border, #c5b0e4);
+  --gear-choice-shadow: var(--character-highlight-shadow, #7952aa16);
+}
+
+/* 等已保存的主题解析完成再绘制内容，避免深色重启时出现浅色首帧。 */
+:root:not([data-dashboard-theme]) > body {
+  visibility: hidden;
+}
+
+:root[data-dashboard-theme] {
+  accent-color: var(--accent);
+  color: var(--text);
+  background: var(--window-background);
+}

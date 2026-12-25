@@ -1,0 +1,282 @@
+.companion-chooser {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+.companion-chooser button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: min(102px, 100%);
+  max-width: 100%;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--gear-chooser-border);
+  border-radius: 999px;
+  background: var(--gear-card-surface);
+  color: var(--gear-card-text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 17px;
+  white-space: normal;
+  cursor: pointer;
+}
+.companion-chooser button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.companion-chooser img {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  padding: 1px;
+  border-radius: 50%;
+  background: var(--control-hover);
+  object-fit: contain;
+}
+.companion-chooser button:hover {
+  border-color: var(--gear-chooser-hover-border);
+  background: var(--gear-chooser-hover);
+}
+.companion-chooser button[aria-pressed='true'] {
+  box-shadow: 0 2px 6px var(--gear-highlight-shadow);
+}
+.companion-chooser button[aria-pressed='true'] img {
+  box-shadow: 0 0 0 1px var(--gear-highlight-border);
+}
+.dragon-wardrobe {
+  display: grid;
+  grid-template-columns: minmax(76px, 108px) minmax(0, 368px) minmax(76px, 108px);
+  align-items: stretch;
+  justify-content: center;
+  column-gap: clamp(20px, 7%, 54px);
+  max-width: 716px;
+  padding: 18px 8px 20px;
+  margin: 0 auto;
+  isolation: isolate;
+}
+.dragon-equipment {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding-block: 20px 8px;
+}
+.dragon-gear-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px 5px;
+  border: 1px solid var(--gear-border);
+  border-radius: 13px;
+  background: var(--gear-card-surface);
+  color: var(--gear-card-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dragon-slot {
+  position: relative;
+  min-height: 92px;
+  border-color: var(--gear-slot-border);
+  box-shadow: 0 5px 14px var(--gear-slot-shadow);
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+.dragon-slot-link {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  color: var(--rail);
+  stroke-width: 1px;
+  pointer-events: none;
+}
+.dragon-equipment:last-child .dragon-slot-link {
+  inset-inline: auto 100%;
+}
+.dragon-slot-link circle {
+  fill: var(--gear-rail-dot);
+}
+.companion-chooser button[aria-pressed='true'],
+.dragon-slot:is(:hover, [aria-expanded='true']) {
+  border-color: var(--gear-highlight-border);
+  color: var(--gear-highlight-text);
+  background: var(--gear-highlight-fill);
+}
+.dragon-slot:is(:hover, [aria-expanded='true']) {
+  box-shadow: 0 5px 16px var(--gear-highlight-shadow);
+}
+.companion-chooser button[aria-pressed='true']:focus-visible,
+.dragon-slot:focus-visible {
+  outline-color: var(--gear-focus-border);
+}
+.dragon-slot:hover .dragon-slot-link,
+.dragon-slot[aria-expanded='true'] .dragon-slot-link {
+  color: var(--rail-active);
+}
+.dragon-slot[aria-expanded='true'] .dragon-slot-link circle {
+  fill: var(--rail-dot-active);
+}
+.dragon-gear-visual {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+.dragon-gear-visual img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.dragon-preview {
+  width: 100%;
+  aspect-ratio: 1330 / 1182;
+  align-self: center;
+  margin: 24px 0 5px;
+}
+.dragon-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 7px var(--gear-portrait-glow));
+}
+.dragon-gear-picker {
+  --gear-option-width: 112px;
+  --gear-option-gap: 10px;
+  margin: 24px auto 0;
+}
+.dragon-gear-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gear-option-gap);
+  max-width: 730px;
+  margin: 0 auto;
+  padding: 3px;
+}
+.dragon-gear-option {
+  width: var(--gear-option-width);
+  min-height: 88px;
+}
+.dragon-gear-picker[data-outfits] {
+  --outfit-page-size: 36px;
+  --outfit-step: calc(var(--gear-option-width) + var(--gear-option-gap));
+  --outfit-room: calc(100% - 2 * (var(--outfit-page-size) + var(--gear-option-gap)));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gear-option-gap);
+}
+.dragon-gear-picker[data-outfits] .dragon-gear-options {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 9px calc(var(--gear-option-gap) / 2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: calc(var(--gear-option-gap) / 2);
+}
+.dragon-gear-picker[data-paged] .dragon-gear-options {
+  width: var(--outfit-room);
+  width: max(var(--outfit-step), round(down, var(--outfit-room), var(--outfit-step)));
+}
+.dragon-gear-picker[data-outfits] .dragon-gear-option {
+  flex: none;
+  scroll-snap-align: start;
+}
+.dragon-outfit-page {
+  display: none;
+  flex: 0 0 var(--outfit-page-size);
+  width: var(--outfit-page-size);
+  height: var(--outfit-page-size);
+  min-height: 0;
+  padding: 0;
+  color: var(--gear-page-text);
+  background: var(--gear-card-surface);
+  border-color: var(--gear-slot-border);
+  border-radius: 50%;
+}
+.dragon-gear-picker[data-paged] .dragon-outfit-page {
+  display: inline-flex;
+}
+.dragon-outfit-page[aria-disabled='false']:hover {
+  color: var(--gear-page-hover-text);
+  background: var(--gear-page-hover-fill);
+  border-color: var(--gear-page-hover-border);
+}
+.dragon-outfit-page[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.dragon-gear-option[data-selected] {
+  border-color: var(--gear-choice-border);
+  background: var(--gear-choice-selected-fill);
+  color: var(--gear-highlight-text);
+  box-shadow: inset 0 0 0 1px var(--gear-choice-inset), 0 4px 12px var(--gear-choice-shadow);
+}
+.dragon-color-picker {
+  position: relative;
+  cursor: pointer;
+}
+.dragon-gear-option:is(button, .dragon-color-picker):hover {
+  border-color: var(--gear-choice-border);
+  background: var(--gear-highlight-fill);
+}
+.dragon-color-picker:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dragon-color-picker input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dragon-color-chip {
+  width: 30px;
+  height: 30px;
+  margin-block: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--gear-swatch-ring);
+}
+.dragon-gear-swatch {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--gear-swatch-ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dragon-slot { transition: none; }
+}

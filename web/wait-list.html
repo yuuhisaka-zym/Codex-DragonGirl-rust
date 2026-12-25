@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title data-i18n="wait.title"></title>
+    <link rel="stylesheet" href="wait-list.css">
+  </head>
+  <body>
+    <button type="button" id="wait-badge" hidden aria-expanded="false">
+        <svg viewBox="0 0 44 44" fill="none" aria-hidden="true">
+          <g transform="rotate(-8 18 25)" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.6" y="13" width="31" height="22.4" rx="4.5" fill="var(--fold)" stroke="var(--edge)" stroke-width="1.65"/>
+            <path d="M4.5 33.2L15 24.7M31.5 33.2L21.1 24.7" stroke="var(--seam)" stroke-width="1.3"/>
+            <path d="M3.1 16.5Q3.2 13 7.2 13H29Q32.8 13 33.1 16.5L20.2 26Q18.1 27.3 16 26Z" fill="var(--flap)" stroke="var(--edge)" stroke-width="1.6"/>
+            <path d="M18 20L19.8 23.6L23.7 25.4L19.8 27L18 30.7L16.3 27L12.5 25.4L16.3 23.6Z" fill="#ffe197" stroke="#835c49" stroke-width="1.2"/>
+          </g>
+        </svg>
+        <span aria-hidden="true"></span>
+      </button>
+    <main id="inbox" hidden aria-labelledby="heading">
+      <header>
+        <h1 id="heading" data-i18n="wait.title"></h1>
+        <button id="close" type="button" data-i18n-aria-label="wait.close" data-i18n-title="wait.close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <ul id="items" aria-live="polite"></ul>
+    </main>
+    <!-- 列表不会展示问题正文、答案、命令或会话标识。 -->
+    <template id="entry">
+      <li>
+        <div class="kind" aria-hidden="true">
+          <svg class="approval" viewBox="0 0 24 24">
+            <path d="M12 2 3.8 5.5v5.6C3.8 16 7.4 20 12 22c4.6-2 8.2-6 8.2-10.9V5.5Z"/>
+            <path d="m8.7 11.7 2.2 2.3 4.6-4.7"/>
+          </svg>
+          <svg class="question" viewBox="0 0 24 24">
+            <path d="M4.6 16.5a9.3 9.3 0 1 1 3.3 3.1l-5.3 1.8Z"/>
+            <path d="M9.5 9a2.6 2.6 0 1 1 4.4 1.9c-1.1.9-1.9 1.1-1.9 2.5M12 16.5h.01"/>
+          </svg>
+        </div>
+        <div class="details">
+          <div class="subject"><span class="instance" dir="auto" hidden></span><strong dir="auto"></strong></div>
+          <div class="meta"><span></span><time></time></div>
+        </div>
+        <button type="button" class="dismiss">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/></svg>
+        </button>
+      </li>
+    </template>
+    <script type="module" src="wait-list.js"></script>
+  </body>
+</html>
