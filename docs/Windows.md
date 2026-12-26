@@ -1,4 +1,4 @@
-# 大肥龙 Rust V1.0.0 · Windows 使用指南
+# 大肥龙 Rust V1.0.1 · Windows 使用指南
 
 适用于 **Windows 10 / 11 x64**。Rust 主程序直接处理额度、账本、任务及提醒，运行无需 Node.js 或 Electron。查询账户额度时会短暂调用本机的 Codex CLI。
 
@@ -8,17 +8,17 @@
 
 如果已有 Rust 版，请先看[从旧版 Rust 升级](#从旧版-rust-升级)。如果要沿用 Electron 原版的设置和账本，请在安装完成页取消勾选「打开大肥龙和管理页」，先[复制原版数据](#从-electron-原版复制数据)，再启动龙娘。
 
-- 使用**安装版**时，双击 [DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.0/DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe)，按提示为当前 Windows 用户安装。程序目录为 `%LOCALAPPDATA%\Programs\DragonGirl-Rust`。如果电脑缺少 Microsoft Edge WebView2 Runtime，安装程序会使用微软官方引导程序联网补装，请在此期间保持网络连接。
+- 使用**安装版**时，双击 [DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.1/DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe)，按提示为当前 Windows 用户安装。程序目录为 `%LOCALAPPDATA%\Programs\DragonGirl-Rust`。如果电脑缺少 Microsoft Edge WebView2 Runtime，安装程序会使用微软官方引导程序联网补装，请在此期间保持网络连接。
 - 使用**自行构建的便携版**时，将 ZIP 完整解压到独立文件夹，保留其中的辅助程序和说明。请勿覆盖 Electron 原版目录。便携版需要本机已有 WebView2 Runtime。目录名包含 Rust 版本和打包时间，同一版本有多次构建时可按末尾的日期和时间区分。
 
 打开程序目录，双击 `DragonGirl-Rust.exe` 启动。安装版和便携版共用当前用户的数据目录 `%LOCALAPPDATA%\io.github.yuuhisaka-zym.dragongirl-rust`。切换版本时请先退出正在运行的挂件。
 
 ### 校验安装包
 
-V1.0.0 安装包未做代码签名。可在下载目录打开 PowerShell 运行以下命令，将结果与 [V1.0.0 发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.0) 的 SHA-256 逐位核对。校验值不同请勿运行。
+V1.0.1 安装包未做代码签名。可在下载目录打开 PowerShell 运行以下命令，将结果与 [V1.0.1 发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.1) 的 SHA-256 逐位核对。校验值不同请勿运行。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe'
 ```
 
 ## 从旧版 Rust 升级
@@ -41,7 +41,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.0-x64-
 - 右击龙娘或「大肥龙 · Rust」托盘图标可打开同一菜单。左击托盘直接打开「用量总览与设置」。关闭管理页后桌宠仍在后台运行。
 - 「大小」有 50%、60%、75%、100%、125%、150% 六档，选择后立即生效。需要其他比例时，在管理页「系统设置」的外观页调整滑杆，每次 5%，保存后应用。离线演示退出后不保留调整。
 - 「动作」可预览发光、哭泣、祈祷、爱心、呆住、晕晕和蛋包饭。「祈祷式编程」还会显示祷文。开启动画反馈和动态表情后，祷文正常结束时会从龙娘掌心向当前 Codex 窗口扩散约 8 秒。波纹不拦截鼠标。提前收起祷文或找不到可见的 Codex 窗口时不播放。开启动态表情后可用动作预览。
-- 点击菜单底部的「Rust v1.0.0 · 检查上游更新」可打开「更新日志」。程序按上游基线 `1.10.5` 检查原项目的正式版，只读取版本和发布说明。请从 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) 下载新版安装包。
+- 点击菜单底部的「Rust v1.0.1 · 检查上游更新」可打开「更新日志」。程序按上游基线 `1.10.5` 检查原项目的正式版，只读取版本和发布说明。请从 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) 下载新版安装包。
 - 「窗口选项」可切换跟随、桌面置顶和窗口诊断。桌面模式下，龙娘和气泡在 Codex 或桌面激活时回到前方，其他应用激活时让出前景。旧版的置顶标记不再自动生效。需要一直悬浮时，可重新勾选「桌面模式置顶」。「回到右下角」在跟随时贴到宿主窗口右下角，在桌面模式下贴到当前屏幕工作区右下角。
 - 管理页使用本机 Codex 登录状态和日志。首次创建账本可能需要一段时间。访问公告来源、版本或额度服务需要网络。
 - Rust 版不会写入 Electron 原版的账本和偏好。两版同时跟随时可能叠在一起，也可能同时查询额度和发出提醒。
@@ -66,6 +66,10 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.0-x64-
 - 关闭列表会保留计数。单独移除一条只清除本机提醒，回答和批准仍需回到 Codex 操作。待办仅保存在内存中，重启后不会恢复旧列表。
 - 「系统设置 → 声音」可分别开启「等待回答提示音」和「等待批准提示音」，两项默认关闭。
 - 如果同一轮已发出等待回答提示音，且结束时问题仍未回答，龙娘会保留完成气泡和表情，省去第二声完成提示。回答后再完成任务、其他对话完成任务时，仍按原设置播放完成音。
+
+### 同一条通知响了两声
+
+Codex 和大肥龙各有一套提示音。如果切到其他窗口时听见两声，可在 Codex 的「设置 → 通知」中将「通知提示音」设为「无」。保留桌面通知，在大肥龙的「系统设置 → 声音」里开启需要的提示音即可。安装或升级大肥龙不会自动修改 Codex 的设置。
 
 ## 离线演示
 

@@ -7,14 +7,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.0"><img alt="Release V1.0.0" src="https://img.shields.io/badge/Release-V1.0.0-8b72d9" /></a>
+  <a href="https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.1"><img alt="Release V1.0.1" src="https://img.shields.io/badge/Release-V1.0.1-8b72d9" /></a>
   <img alt="Windows 10 / 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-587bd8" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-b07053" />
 </p>
 
-**[下载 Windows x64 安装包（V1.0.0，21.2 MiB）](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.0/DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe)** · [更新记录](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) · [使用指南](docs/Windows.md) · [反馈问题](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/issues)
+**[下载 Windows x64 安装包（V1.0.1，21.2 MiB）](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.1/DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe)** · [更新记录](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) · [使用指南](docs/Windows.md) · [反馈问题](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/issues)
 
 写代码的时候，龙娘可以坐在 Codex 窗口右下角。轻点一下，查看**剩余额度或任务计时**。需要你回答问题、批准操作时，她身边会出现一封星星信封。想知道今天用了多少 Token，左击托盘图标就能看到账本。
+
+## V1.0.1 更新
+
+- **星星信封不再漏掉前台提问。** 在本机 Codex 主对话里，即使没有弹出桌面通知，龙娘也能识别已受理的异步提问。同一张提问卡只计一次，回答后自动清除提醒。
+- **未回答时少响一声。** 如果龙娘已经发出等待回答提示音，这轮任务结束时问题仍未回答，就只显示完成气泡和表情。回答后正常完成的任务和其他对话仍按设置播放完成音。
+
+想只听大肥龙的提示音？在 Codex 的「设置 → 通知」里把「通知提示音」设为「无」，再到大肥龙的「系统设置 → 声音」开启所需提示音。安装程序不会改动 Codex 的通知设置。
 
 ## 她能做什么
 
@@ -35,7 +42,7 @@
 
 | 系统 | 安装包 | 安装方式 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | [DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.0/DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe) | 双击运行，为当前用户安装 |
+| Windows 10 / 11 x64 | [DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.1/DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe) | 双击运行，为当前用户安装 |
 
 无需 Rust、Node.js 或编译工具。电脑缺少 WebView2 Runtime 时，安装程序会调用微软引导程序联网补装。
 
@@ -46,14 +53,14 @@
 <details>
 <summary>校验安装包 · SHA-256</summary>
 
-此安装包未做代码签名。在下载目录打开 PowerShell，运行以下命令，将结果与下方校验值或[发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.0)核对。
+此安装包未做代码签名。在下载目录打开 PowerShell，运行以下命令，将结果与下方校验值或[发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.1)核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.0-x64-20261226.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.1-x64-20261227.exe'
 ```
 
 ```text
-3D4D41CAEC98BD9C1E06E98603CEF2A926EBF0EBA1C4565D965E1ADCE1E8EAF6
+09A5826356D8F4F846C27F7BCAD2FC21059BCF2A168EC465293DF2CD0211FBE0
 ```
 
 </details>
@@ -90,11 +97,11 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.0-x64-
 
 安装版和便携版共用数据目录，卸载后仍保留设置与账本。Electron 版单独存放数据。账本根据本机日志整理，费用估算仅供参考。想离线体验，可在程序目录双击 `Offline-Demo.cmd`。
 
-菜单里的「检查上游更新」显示原项目的发布说明，上游基线为 `1.10.5`。Rust 版单独发布，当前为 **V1.0.0**。本版使用简体中文界面，提供单龙娘和内置装扮，不含插件模块、多角色切换或自定义图片与音效导入。
+菜单里的「检查上游更新」显示原项目的发布说明，上游基线为 `1.10.5`。Rust 版单独发布，当前为 **V1.0.1**。本版使用简体中文界面，提供单龙娘和内置装扮，不含插件模块、多角色切换或自定义图片与音效导入。
 
 ## 开发与构建
 
-[`main`](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/main) 包含完整工程。要构建与本次发布对应的版本，请检出 [`v1.0.0`](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.0)。在安装了 Rust MSVC 工具链、C++ 生成工具、Windows SDK 和 WebView2 Runtime 的开发机上，用 PowerShell 7 运行以下命令。
+[`main`](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/main) 包含完整工程。要构建与本次发布对应的版本，请检出 [`v1.0.1`](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.1)。在安装了 Rust MSVC 工具链、C++ 生成工具、Windows SDK 和 WebView2 Runtime 的开发机上，用 PowerShell 7 运行以下命令。
 
 ```powershell
 .\scripts\Build-Installer.ps1 -TestInstall

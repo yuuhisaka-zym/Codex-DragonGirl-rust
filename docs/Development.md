@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [安装、使用及数据迁移](Windows.md)
 
-源码和打包脚本均在 `main`。要查看与 V1.0.0 安装包对应的版本，请检出 [v1.0.0](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.0)。下文命令均在工程根目录运行。
+源码和打包脚本均在 `main`。要查看与 V1.0.1 安装包对应的版本，请检出 [v1.0.1](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.1)。下文命令均在工程根目录运行。
 
 ## 快速开始
 
@@ -15,7 +15,7 @@ cargo build --locked --release --bin dragon-girl-rust
 
 ## 制作 Windows 安装包
 
-在 PowerShell 7 中运行以下脚本，生成 `dist/DragonGirl-Rust-Setup-V1.0.0-x64-YYYYMMDD.exe`。首次构建会下载并校验 NSIS 3.13 和微软签名的 WebView2 引导程序，缓存位于 `target/installer-tools`。可用 `-ToolsDir` 指定已有工具缓存，或用 `-Proxy` 指定下载代理。
+在 PowerShell 7 中运行以下脚本，生成 `dist/DragonGirl-Rust-Setup-V1.0.1-x64-YYYYMMDD.exe`。首次构建会下载并校验 NSIS 3.13 和微软签名的 WebView2 引导程序，缓存位于 `target/installer-tools`。可用 `-ToolsDir` 指定已有工具缓存，或用 `-Proxy` 指定下载代理。
 
 ```powershell
 .\scripts\Build-Installer.ps1
