@@ -99,6 +99,8 @@ impl Usage {
 #[derive(Default)]
 struct Context {
     thread: String,
+    // Only short-lived call IDs for explicit, asynchronous questions.
+    questions: HashMap<String, i64>,
     sub: bool,
     parent: bool,
     created: i64,
@@ -238,6 +240,7 @@ impl Context {
                 })
             };
             self.turn = turn.to_owned();
+            self.questions.clear();
             self.started = 0;
             self.finished = false;
             self.recoverable = false;
@@ -249,6 +252,8 @@ impl Context {
         if start && turn.is_empty() {
             // A start without an ID is not the previous turn.
             self.turn.clear();
+            self.questions.clear();
+            self.finished = false;
             self.baseline = None;
             self.native = None;
             self.requests.clear();
@@ -387,7 +392,7 @@ fn each_line(
         let Ok(line) = std::str::from_utf8(&buf) else {
             continue;
         };
-        if !desktop_waits::resolution_candidate(line, approvals)
+        if !desktop_waits::session_candidate(line, approvals)
             && ![
                 "\"session_meta\"",
                 "\"turn_context\"",
@@ -585,7 +590,7 @@ impl Folder {
             &mut old.oversize,
             !self.approvals.is_empty(),
             |e| {
-                desktop_waits::resolutions(e, ctx, home, &self.approvals, since, out);
+                desktop_waits::session_events(e, ctx, home, &self.approvals, since, out);
                 if let Some(mut event) = ctx.parse(e, home) {
                     let duration = e["payload"]["duration_ms"].as_i64().filter(|ms| *ms > 0);
                     let root = &e["payload"]["root_turn_id"];
@@ -801,6 +806,7 @@ impl Tailer {
                 }
             }
         }
+        desktop_waits::bind_waits(&mut out, instances);
         out.sort_by_key(|v| v["time"].as_i64());
         out
     }
@@ -989,8 +995,13 @@ impl Tasks {
                     self.status.insert(id.to_owned(), (status.to_owned(), time));
                 }
                 if !silent {
+                    let sound = match status {
+                        "error" => Some("error"),
+                        "complete" if row["muteCompletion"] == true => None,
+                        _ => Some("complete"),
+                    };
                     self.main.push_back(json!({"home":id,"turnKey":tag,
-                        "event":if status=="error"{"error"}else{"complete"},"dialogueKind":status,
+                        "event":sound,"dialogueKind":status,
                         "expression":match status{"complete"=>"happy","cancelled"=>"white-eyes",_=>"sad"},"turnUsage":row["turnUsage"]}));
                 }
             } else if sub && !silent && status == "complete" {
@@ -1024,6 +1035,9 @@ impl Tasks {
         }
         self.was_sub = self.main.is_empty();
         let item = self.main.pop_front().or_else(|| self.subs.pop_front())?;
+        if let Some(id) = item["waitId"].as_u64() {
+            self.waits.mark_announced(id);
+        }
         self.available = now + 1750;
         Some(item)
     }

@@ -1,4 +1,4 @@
-//! Read-only Codex desktop dispatch tracking. Only the display name, event type,
+//! Track desktop notifications and accepted local question cards. Only the display name, event type,
 //! arrival time and an opaque process-local number cross into the pet view.
 use super::{now, stamp, text, Context, Tailer, Tasks};
 use chrono::{DateTime, Local, Utc};
@@ -146,10 +146,15 @@ fn lookup(home: &Path, thread: &str) -> Option<String> {
         }
     }
     let name = db
-        .query_row(&sql, [thread], |row| row.get::<_, String>(0))
-        .ok()?;
+        .query_row(&sql, [thread], |row| row.get::<_, Option<String>>(0))
+        .ok()?
+        .unwrap_or_default();
     let label = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!label.is_empty()).then(|| label.chars().take(80).collect())
+    Some(if label.is_empty() {
+        "未命名对话".to_owned()
+    } else {
+        label.chars().take(80).collect()
+    })
 }
 
 fn owner(instances: &[Value], thread: &str) -> Option<(String, String)> {
@@ -286,22 +291,33 @@ impl Reader {
             }
         }
         self.cursors.retain(|path, _| current.contains(path));
-        let mut owners = HashMap::new();
-        waits.retain_mut(|wait| {
-            let thread = text(&wait["thread"]);
-            let Some((home, name)) = owners
-                .entry(thread.to_owned())
-                .or_insert_with(|| owner(instances, thread))
-                .as_ref()
-            else {
-                return false;
-            };
-            wait["home"] = json!(home);
-            wait["name"] = json!(name);
-            true
-        });
+        bind_waits(&mut waits, instances);
         waits
     }
+}
+
+// Desktop dispatches and session rows must pass the same ownership and privacy checks.
+pub(super) fn bind_waits(rows: &mut Vec<Value>, instances: &[Value]) {
+    let mut owners = HashMap::new();
+    rows.retain_mut(|wait| {
+        if wait["status"] != "wait" || wait["name"].is_string() {
+            return true;
+        }
+        let thread = text(&wait["thread"]);
+        let Some((home, name)) = owners
+            .entry(thread.to_owned())
+            .or_insert_with(|| owner(instances, thread))
+            .as_ref()
+        else {
+            return false;
+        };
+        if wait["home"].as_str().is_some_and(|id| id != home) {
+            return false;
+        }
+        wait["home"] = json!(home);
+        wait["name"] = json!(name);
+        true
+    });
 }
 
 pub(super) type Approvals = HashMap<String, HashSet<String>>;
@@ -326,23 +342,29 @@ impl Tailer {
     }
 }
 
-pub(super) fn resolution_candidate(line: &str, approvals: bool) -> bool {
+pub(super) fn session_candidate(line: &str, approvals: bool) -> bool {
     line.contains("<send_user_message_question_reply>")
+        || (line.contains("\"function_call_output\"") && line.contains("accepted"))
         || (approvals
             && line.contains("\"item_completed\"")
             && (line.contains("\"CommandExecution\"") || line.contains("\"FileChange\"")))
 }
 
-pub(super) fn resolutions(
+pub(super) fn session_events(
     event: &Value,
-    ctx: &Context,
+    ctx: &mut Context,
     home: &str,
     approvals: &Approvals,
     since: i64,
     out: &mut Vec<Value>,
 ) {
     let p = &event["payload"];
-    if ctx.sub || ctx.thread.is_empty() || !matches!(text(&p["type"]), "message" | "item_completed")
+    if ctx.sub
+        || ctx.thread.is_empty()
+        || !matches!(
+            text(&p["type"]),
+            "message" | "item_completed" | "function_call" | "function_call_output"
+        )
     {
         return;
     }
@@ -350,6 +372,38 @@ pub(super) fn resolutions(
         return;
     };
     if time <= since || ctx.inherited(event, time) {
+        return;
+    }
+    // A question accepted while Codex is focused can appear in the sidebar
+    // without any desktop notification. Require the exact call AND its positive
+    // acknowledgement. Never infer approval requests from tool arguments.
+    if event["type"] == "response_item"
+        && matches!(text(&p["type"]), "function_call" | "function_call_output")
+    {
+        let id = text(&p["call_id"]);
+        if ctx.finished || !uuid(&ctx.thread) || !request_id(id) {
+            return;
+        }
+        if p["type"] == "function_call" {
+            if p["name"] == "request_user_input_async" {
+                ctx.questions.retain(|_, at| *at >= time - MAX_AGE);
+                ctx.questions.insert(id.to_owned(), time);
+            }
+            return;
+        }
+        let Some(opened) = ctx.questions.remove(id) else {
+            return;
+        };
+        if !(opened..=opened.saturating_add(MAX_AGE)).contains(&time)
+            || !serde_json::from_str::<Value>(text(&p["output"]))
+                .is_ok_and(|v| v["accepted"] == true)
+        {
+            return;
+        }
+        out.push(
+            json!({"status":"wait","time":time,"thread":ctx.thread,"turn":ctx.turn,
+            "home":home,"event":"question","request":id}),
+        );
         return;
     }
     let mut resolve = |kind: &str, request: &str| {
@@ -395,7 +449,8 @@ pub(super) fn resolutions(
 }
 
 fn card_key(v: &Value) -> String {
-    json!([v["home"], v["thread"], v["turn"], v["event"], v["request"]]).to_string()
+    // The same call can arrive from both sources, one without a turn ID.
+    json!([v["home"], v["thread"], v["event"], v["request"]]).to_string()
 }
 
 fn ends(wait: &Value, boundary: &Value) -> bool {
@@ -431,6 +486,12 @@ pub(super) struct Pending {
 }
 
 impl Pending {
+    pub(super) fn mark_announced(&mut self, id: u64) {
+        if let Some(item) = self.items.get_mut(&id) {
+            item["announced"] = json!(true);
+        }
+    }
+
     pub(super) fn retain_instances(&mut self, instances: &[Value]) {
         self.items
             .retain(|_, item| instances.iter().any(|inst| inst["id"] == item["home"]));
@@ -491,13 +552,36 @@ impl Tasks {
             .boundaries
             .retain(|v| v["time"].as_i64().is_some_and(|t| t >= oldest));
         let before = state.items.len();
-        // Resolve the entire batch first. The two independent logs can arrive
-        // out of order, including an answer before its dispatch record.
+        // Answers can be read after their turn ends in the same poll. Apply
+        // them first so an answered question never silences a real completion.
+        for row in events.iter().filter(|v| v["status"] == "resolved") {
+            state.items.retain(|_, item| !ends(item, row));
+        }
+        // Only a dispatched, still unanswered question from this exact turn
+        // replaces its completion sound. Keep the terminal event for accounting.
+        if !state.items.is_empty() {
+            for row in events.iter_mut().filter(|v| {
+                v["source"] == "主任务" && v["status"] == "complete" && !text(&v["turn"]).is_empty()
+            }) {
+                if state.items.values().any(|item| {
+                    item["event"] == "question"
+                        && item["announced"] == true
+                        && item["turn"] == row["turn"]
+                        && ends(item, row)
+                }) {
+                    row["muteCompletion"] = json!(true);
+                }
+            }
+        }
+        // The two independent logs can arrive out of order, including an
+        // answer before its dispatch record. Remember all recent boundaries.
         for row in events.iter().filter(|v| {
             v["status"] == "resolved"
                 || (v["source"] == "主任务" && (v["status"] == "start" || v["terminal"] == true))
         }) {
-            state.items.retain(|_, item| !ends(item, row));
+            if row["status"] != "resolved" {
+                state.items.retain(|_, item| !ends(item, row));
+            }
             if row["time"].as_i64().is_some_and(|time| time >= oldest) {
                 state.boundaries.push(json!({"time":row["time"],"status":row["status"],"home":row["home"],
                     "thread":row["thread"],"turn":row["turn"],"event":row["event"],"request":row["request"]}));
@@ -527,8 +611,11 @@ impl Tasks {
             if state.seen.contains_key(&key) || state.items.values().any(|v| card_key(v) == key) {
                 return false;
             }
+            if state.boundaries.iter().any(|row| ends(wait, row)) {
+                return false;
+            }
             state.seen.insert(key, time);
-            if silent || state.boundaries.iter().any(|row| ends(wait, row)) {
+            if silent {
                 return false;
             }
             state.seq += 1;
@@ -605,7 +692,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_only_new_complete_lines_and_unique_named_main_threads() {
+    fn reads_only_new_complete_lines_and_unique_main_threads() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("a");
         let db = make_home(&home);
@@ -652,8 +739,15 @@ mod tests {
                 time
             )
             .is_empty());
+        for name in ["' '", "NULL"] {
+            db.execute_batch(&format!("UPDATE threads SET name={name}"))
+                .unwrap();
+            append(&approval(time));
+            let hits = reader.scan(&instances, time);
+            assert_eq!(hits[0]["name"], "未命名对话");
+            assert!(!json!(hits).to_string().contains("私密正文"));
+        }
         for update in [
-            "name=' '",
             "archived=1",
             "source='cli'",
             "agent_role='child'",
@@ -663,6 +757,114 @@ mod tests {
             db.execute_batch(&format!("UPDATE threads SET name='合法', archived=0, source='vscode',agent_role=NULL,thread_source='user',attached_thread_parent_id=NULL; UPDATE threads SET {update}")).unwrap();
             append(&approval(time));
             assert!(reader.scan(&instances, time).is_empty());
+        }
+    }
+
+    #[test]
+    fn accepted_question_without_notification_reaches_inbox_once_and_clears_on_reply() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let _db = make_home(dir);
+        let sources = [json!({"home":dir,"id":"local","name":"实例"})];
+        let mut log = File::create(dir.join("sessions/live.jsonl")).unwrap();
+        let mut tail = Tailer::new(now() - 1000);
+        tail.desktop.roots.push(dir.to_owned());
+        let mut tasks = Tasks::default();
+        let time = now() - 20;
+        let mut tick = |tasks: &mut Tasks| {
+            let mut rows = tail.poll(&sources, 2, true);
+            tasks.update_waits(&mut rows, false, true, true);
+            tasks.waits(&sources)
+        };
+        writeln!(
+            log,
+            "{}",
+            json!({"type":"session_meta","payload":{"id":THREAD,"source":"vscode"}})
+        )
+        .unwrap();
+        writeln!(
+            log,
+            "{}",
+            json!({"type":"turn_context","timestamp":iso(time),"payload":{"turn_id":TURN}})
+        )
+        .unwrap();
+        writeln!(log, "{}", json!({"type":"response_item","timestamp":iso(time+1),"payload":{
+            "type":"function_call","name":"request_user_input_async","call_id":"call_a","arguments":"不应显示"}})).unwrap();
+        assert_eq!(tick(&mut tasks), json!([]));
+        // A tool result from another call must not open the card.
+        let result = |id: &str| {
+            json!({"type":"response_item","timestamp":iso(time+2),"payload":{
+            "type":"function_call_output","call_id":id,"output":"{\"accepted\":true}"}})
+        };
+        writeln!(log, "{}", result("unrelated")).unwrap();
+        assert_eq!(tick(&mut tasks), json!([]));
+        write!(log, "{}", result("call_a")).unwrap();
+        assert_eq!(tick(&mut tasks), json!([]));
+        writeln!(log).unwrap();
+        let shown = tick(&mut tasks);
+        assert_eq!(
+            shown,
+            json!([{"id":1,"name":"项目 进度","event":"question","time":time+2,"instance":""}])
+        );
+        assert_eq!(tasks.main.len(), 1);
+        // A second notification for the same card must not add a sound or row.
+        fs::write(
+            dir.join("codex-desktop-test.log"),
+            format!("{}\n", question(time + 3, 1)),
+        )
+        .unwrap();
+        assert_eq!(tick(&mut tasks), shown);
+        assert_eq!(tasks.main.len(), 1);
+        let item = json!(["request_user_input_async", "call_a", 0]).to_string();
+        let answers = json!([{"questionItemId":item,"answer":"不应显示"}]);
+        writeln!(log,"{}",json!({"timestamp":iso(time+4),"type":"response_item","payload":{
+            "type":"message","role":"user","content":[{"type":"input_text","text":
+            format!("<send_user_message_question_reply>\n{answers}\n</send_user_message_question_reply>")}]}})).unwrap();
+        assert_eq!(tick(&mut tasks), json!([]));
+        assert!(tasks.main.is_empty());
+    }
+
+    #[test]
+    fn fallback_needs_a_new_accepted_question_in_the_same_main_thread() {
+        let time = now();
+        for (name, accepted, sub, old, turn_changed) in [
+            ("request_user_input_async", false, false, false, false),
+            ("request_user_input_async", true, true, false, false),
+            ("request_user_input_async", true, false, true, false),
+            ("request_user_input_async", true, false, false, true),
+            ("exec_command", true, false, false, false),
+        ] {
+            let mut ctx = Context {
+                thread: THREAD.to_owned(),
+                turn: TURN.to_owned(),
+                sub,
+                ..Default::default()
+            };
+            let mut rows = vec![];
+            let call = json!({"type":"response_item","timestamp":iso(if old {time-1500} else {time}),
+                "payload":{"type":"function_call","name":name,"call_id":"call_a"}});
+            let output = json!({"type":"response_item","timestamp":iso(time+1),"payload":{
+                "type":"function_call_output","call_id":"call_a","output":json!({"accepted":accepted}).to_string()}});
+            session_events(
+                &call,
+                &mut ctx,
+                "home",
+                &Approvals::new(),
+                time - 1000,
+                &mut rows,
+            );
+            if turn_changed {
+                ctx.parse(&json!({"type":"turn_context","timestamp":iso(time+1),"payload":{"turn_id":"next"}}),"home");
+            }
+            session_events(
+                &output,
+                &mut ctx,
+                "home",
+                &Approvals::new(),
+                time - 1000,
+                &mut rows,
+            );
+            assert!(rows.is_empty());
         }
     }
 
@@ -752,6 +954,80 @@ mod tests {
         assert!(tasks.update_waits_at(&mut vec![start], false, true, true, at + 100));
         assert_eq!(tasks.waits(&instances), json!([]));
         assert!(tasks.main.is_empty());
+    }
+
+    #[test]
+    fn unanswered_question_does_not_also_sound_completion() {
+        let mut tasks = Tasks::default();
+        let at = now() - 37_455;
+        let wait = card(at, "a");
+        tasks.update_waits_at(&mut vec![wait.clone()], false, true, true, at);
+        assert_eq!(tasks.notice(false, false).unwrap()["event"], "question");
+        // The desktop notification arrived as well, but represents the same card.
+        tasks.update_waits_at(&mut vec![wait], false, true, true, at + 1);
+        let mut rows = vec![
+            json!({"status":"complete","terminal":true,"source":"主任务",
+            "time":at+37_455,"thread":THREAD,"turn":TURN,"home":"one","turnUsage":{"input":42}}),
+        ];
+        tasks.update_waits_at(&mut rows, false, true, true, at + 37_455);
+        assert!(tasks.waits.items.is_empty());
+        let (_, ends) = tasks.update(rows, false, false);
+        assert_eq!(ends.len(), 1);
+        tasks.available = 0;
+        let notice = tasks.notice(false, false).unwrap();
+        assert_eq!(notice["dialogueKind"], "complete");
+        assert_eq!(notice["turnUsage"]["input"], 42);
+        assert!(notice["event"].is_null(), "{notice}");
+        assert!(tasks.main.is_empty());
+    }
+
+    #[test]
+    fn completion_still_sounds_unless_its_own_unanswered_question_was_announced() {
+        for case in [
+            "answered",
+            "disabled",
+            "queued",
+            "dismissed",
+            "other-thread",
+            "other-home",
+            "other-turn",
+            "approval",
+        ] {
+            let mut tasks = Tasks::default();
+            let at = now() - 100;
+            let mut wait = card(at, "a");
+            if case == "approval" {
+                wait["event"] = json!("approval");
+            }
+            tasks.update_waits_at(&mut vec![wait.clone()], false, case != "disabled", true, at);
+            if case != "queued" && case != "disabled" {
+                assert_eq!(tasks.notice(false, false).unwrap()["event"], wait["event"]);
+            }
+            let mut done = json!({"status":"complete","terminal":true,"source":"主任务",
+                "time":at+100,"thread":THREAD,"turn":TURN,"home":"one"});
+            match case {
+                "other-thread" => done["thread"] = json!("another"),
+                "other-home" => done["home"] = json!("two"),
+                "other-turn" => done["turn"] = json!("another"),
+                "dismissed" => assert!(tasks.dismiss_wait(1)),
+                _ => {}
+            }
+            let mut rows = vec![done];
+            if case == "answered" {
+                // Polling can deliver the answer after the terminal record in the same batch.
+                wait["status"] = json!("resolved");
+                wait["time"] = json!(at + 90);
+                rows.push(wait);
+            }
+            tasks.update_waits_at(&mut rows, false, true, true, at + 100);
+            tasks.update(rows, false, false);
+            tasks.available = 0;
+            assert_eq!(
+                tasks.notice(false, false).unwrap()["event"],
+                "complete",
+                "{case}"
+            );
+        }
     }
 
     #[test]

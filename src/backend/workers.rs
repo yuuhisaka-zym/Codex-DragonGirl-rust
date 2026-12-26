@@ -159,10 +159,13 @@ impl Service {
                         events.retain(|row| s.homes.iter().any(|i| i["id"] == row["home"]));
                     }
                     let settings = &s.prefs.settings;
-                    let question =
-                        settings["soundEnabled"] == true && settings["questionSound"] == true;
-                    let approval =
-                        settings["soundEnabled"] == true && settings["approvalSound"] == true;
+                    let audible = |event: &str| {
+                        settings["soundEnabled"] == true
+                            && settings["volume"].as_f64().unwrap_or(0.35) > 0.
+                            && settings["eventVolumes"][event].as_f64().unwrap_or(1.) > 0.
+                    };
+                    let question = settings["questionSound"] == true && audible("question");
+                    let approval = settings["approvalSound"] == true && audible("approval");
                     changed |= s
                         .tasks
                         .update_waits(&mut events, silent, question, approval);
