@@ -1,5 +1,5 @@
 import { localizedFields } from './i18n.js';
-// 仅记录原项目现有的两组按压音效与九段音频，不包含额外合成音。
+// 前九段来自原项目，更新提示使用单独收录的音频。
 export const AUDIO_SOURCE = Object.freeze({
   repository: 'https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget',
   commit: '5247dd6813d6e4430728f39ccc63d43cda046022',
@@ -106,6 +106,15 @@ export const AUDIO_FILES = Object.freeze([
     sha256: 'b46fbb0e63b0808755cf8cbeebd1a1dd56574fc0d8eca5df9c22003304800f36',
     localFile: 'b46fbb0e63b0808755cf8cbeebd1a1dd.wav',
   },
+  {
+    id: 'update-chime',
+    label: 'audio-library.update-alert',
+    sourceFile: 'Wind Chime Gentle.mp3',
+    sourceUrl: 'https://freesound.org/people/_natiKatz/sounds/530603/',
+    bytes: 158804,
+    sha256: 'ccdd117507dde03053e84d0544afa35149d73b1e332491e7396ac9fa6ad050fa',
+    localFile: 'update.wav',
+  },
 ].map((file) => localizedFields(file, 'label')));
 // 旧版本保存的是点击音效组，迁移旧偏好和衔接原版录音时仍需识别这两对文件。
 export const AUDIO_GROUPS = Object.freeze([
@@ -119,6 +128,7 @@ export const DEFAULT_EVENT_SOUNDS = Object.freeze({
   error: 'end_a',
   question: 'ask_a',
   approval: 'approve_a',
+  update: 'update-chime',
   quota: 'exp_orb',
 });
 export const RELEASE_LEAD_SECONDS = 0.04;
@@ -135,6 +145,7 @@ export function isCustomAudioId(id) {
 
 // 播放器只接受清单内的原声或固定格式的本机片段。
 export function audioUrl(id) {
+  if (id === 'update-chime') return '/assets/chimes/update.wav';
   if (isCustomAudioId(id)) return `/assets/sound-library/${id}.wav`;
   const file = audioFile(id);
   return file ? `/assets/audio/${file.localFile}` : null;

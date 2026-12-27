@@ -9,7 +9,7 @@ pub(super) const MIME: &str = "application/vnd.github+json";
 const HOUR: i64 = 3_600_000;
 const PERIOD: i64 = 6 * HOUR;
 
-fn version(tag: &str) -> Option<[u32; 3]> {
+pub(crate) fn version(tag: &str) -> Option<[u32; 3]> {
     let mut parts = tag.strip_prefix('v').unwrap_or(tag).split('.');
     let mut result = [0; 3];
     for component in &mut result {

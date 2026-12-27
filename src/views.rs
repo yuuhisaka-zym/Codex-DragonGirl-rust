@@ -1,9 +1,6 @@
 use crate::{backend::Service, dialogs, geometry::Screen, native, Desktop};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
-};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
@@ -273,29 +270,67 @@ mod tests {
         assert!(pointer.moving_near([210, 200], frame, 96));
     }
 }
-static OPENING: AtomicBool = AtomicBool::new(false);
-// A new WebView may not yet have registered its event listener. Keep one
-// request until the dashboard consumes it, even during window creation.
-static UPDATE_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-pub fn check_upstream(app: &AppHandle) {
-    UPDATE_REQUESTED.store(true, Ordering::Release);
-    dashboard(app, crate::integration::active(app));
+#[derive(serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateRequest {
+    Check,
+    Cached,
 }
 
-pub fn take_update_request() -> bool {
-    UPDATE_REQUESTED.swap(false, Ordering::AcqRel)
+// A new WebView may not yet have registered its event listener. Keep one
+// request until the dashboard consumes it, even during window creation.
+struct DashboardOpen {
+    opening: bool,
+    pending: Option<UpdateRequest>,
+}
+static DASHBOARD: Mutex<DashboardOpen> = Mutex::new(DashboardOpen {
+    opening: false,
+    pending: None,
+});
+
+pub fn check_upstream(app: &AppHandle) {
+    open_dashboard(
+        app,
+        crate::integration::active(app),
+        Some(UpdateRequest::Check),
+    );
+}
+
+pub fn show_cached_update(app: &AppHandle) {
+    open_dashboard(
+        app,
+        crate::integration::active(app),
+        Some(UpdateRequest::Cached),
+    );
+}
+
+pub fn take_update_request() -> Option<UpdateRequest> {
+    DASHBOARD.lock().unwrap().pending.take()
 }
 
 pub fn dashboard(app: &AppHandle, hidden: bool) {
+    open_dashboard(app, hidden, None);
+}
+
+fn open_dashboard(app: &AppHandle, hidden: bool, request: Option<UpdateRequest>) {
     if !hidden {
         app.state::<Arc<Service>>().startup.retain();
     }
-    if OPENING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    // The menu runs the manual check, so don't also start an automatic one.
-    if !hidden && !UPDATE_REQUESTED.load(Ordering::Acquire) {
+    // Decide before the WebView can consume the action. Only an ordinary
+    // dashboard open may start an automatic check.
+    let auto_check = {
+        let mut state = DASHBOARD.lock().unwrap();
+        if request.is_some() {
+            state.pending = request;
+        }
+        if state.opening {
+            return;
+        }
+        state.opening = true;
+        !hidden && state.pending.is_none()
+    };
+    if auto_check {
         app.state::<Arc<Service>>()
             .notify("dashboard-open", json!({}));
     }
@@ -338,11 +373,17 @@ pub fn dashboard(app: &AppHandle, hidden: bool) {
                 }
             })
         };
-        OPENING.store(false, Ordering::Release);
+        let wake = {
+            let mut state = DASHBOARD.lock().unwrap();
+            state.opening = false;
+            if result.is_err() {
+                state.pending = None;
+            }
+            state.pending.is_some()
+        };
         if result.is_err() {
-            take_update_request();
             let _ = app.run_on_main_thread(|| native::edit(|d| d.log.error("无法打开管理页")));
-        } else if UPDATE_REQUESTED.load(Ordering::Acquire) {
+        } else if wake {
             let _ = app.emit_to("dashboard", "menu-update-check", ());
         }
     });

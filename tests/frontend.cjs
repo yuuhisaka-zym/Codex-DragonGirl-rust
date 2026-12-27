@@ -491,8 +491,8 @@ async function test(browser,deviceScaleFactor) {
       await window.__soundEngine.warm();
       return {combinations,sounds:window.__soundEngine.buffers.size};
     });
-    assert.deepEqual(assets,{combinations:66,sounds:9});
-    console.log('66 种发型服饰组合的桌面与管理页逐像素一致，9 个内置音效解码通过');
+    assert.deepEqual(assets,{combinations:66,sounds:10});
+    console.log('66 种发型服饰组合的桌面与管理页逐像素一致，含更新风铃的 10 个内置音效解码通过');
   }
   assert.deepEqual(errors,[]);
   console.log(deviceScaleFactor*100 + '% 缩放下，立绘、透明轮廓、点击语录、换装、瞳色、祈祷波纹、双向气泡、任务与饭点表情均通过');

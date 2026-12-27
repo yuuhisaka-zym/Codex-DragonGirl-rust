@@ -67,8 +67,68 @@
         if (!matches(saved.settings,fixed,ask,approve)) throw new Error('saved settings mismatch');
         if (fixed !== 'auto') await until(() => received === fixed,'pet did not see ' + fixed);
       }
-      step='scale-save';
+      step='startup-update-reminder';
       $('[data-settings-tab="appearance"]').click();
+      const reminder = $('#startup-update-reminder');
+      const linkedRow = $('#selected-home').closest('.setting-row');
+      await until(() => reminder && reminder.getClientRects().length,step);
+      if (!reminder.checked ||
+          linkedRow.nextElementSibling !== reminder.closest('.setting-row') ||
+          reminder.labels[0].textContent !== '自动检查原版更新' || !$('#startup-update-hint').textContent)
+        throw new Error('missing startup update control or incorrect position');
+      reminder.click();
+      if ($('#dirty-hint').dataset.dirty !== 'true') throw new Error('update setting did not mark draft dirty');
+      $('#cancel-settings').click();
+      await until(() => reminder.checked && $('#dirty-hint').dataset.dirty === 'false','update setting cancel failed');
+      for (const enabled of [false,true]) {
+        reminder.click();
+        $('#save-settings').click();
+        await until(() => !$('#save-settings').disabled && $('#dirty-hint').dataset.dirty === 'false',step);
+        const saved = await invoke('backend',{method:'snapshot',params:{}});
+        if (reminder.checked !== enabled || saved.settings.startupUpdateReminder !== enabled)
+          throw new Error('startup update preference did not persist');
+      }
+      step='update-audio';
+      $('[data-settings-tab="sound"]').click();
+      const sound = $('#update-sound'), notify = $('#update-notifications');
+      await until(() => $('#event-audio-update') && $('#sound-library-count').textContent.includes('10 段'),step);
+      for (const [toggle, prior] of [[sound,approval],[notify,$('#reset-reminders')]]) {
+        if (!toggle.checked || !toggle.getClientRects().length ||
+            prior.closest('.setting-row').nextElementSibling !== toggle.closest('.setting-row'))
+          throw new Error('wrong update alert default or position');
+      }
+      const catalog = $('#sound-catalog');
+      catalog.open = true;
+      await until(() => $('#sound-library-list').children.length === 10,'sound catalog');
+      const preview = $('#sound-library-list button[aria-label="试听 更新提示"]');
+      if (!preview || preview.disabled || $('#event-audio-update').value !== 'update-chime' ||
+          $('#event-audio-update').options.length !== 10 ||
+          $('#event-audio-update').closest('.sound-row').querySelector('output').textContent !== '100%')
+        throw new Error('wrong update audio defaults or missing preview');
+      catalog.open = false;
+      const master = Number($('#sound-volume').value);
+      for (const [alerts, audio, clip, level] of [
+        [false,true,'ya2',0.45], [true,false,'exp_orb',0], [true,true,'update-chime',1],
+      ]) {
+        if (notify.checked !== alerts) notify.click();
+        if (sound.checked !== audio) sound.click();
+        const selection = $('#event-audio-update');
+        selection.value = clip;
+        selection.dispatchEvent(new Event('change',{bubbles:true}));
+        const slider = selection.closest('.sound-row').querySelector('input[type="range"]');
+        slider.value = String(level);
+        slider.dispatchEvent(new Event('input',{bubbles:true}));
+        $('#save-settings').click();
+        await until(() => !$('#save-settings').disabled && $('#dirty-hint').dataset.dirty === 'false',step);
+        const {settings} = await invoke('backend',{method:'snapshot',params:{}});
+        if (!settings.startupUpdateReminder || settings.updateNotifications !== alerts ||
+            settings.updateSound !== audio || settings.eventSounds.update !== clip ||
+            settings.eventVolumes.update !== level || settings.volume !== master ||
+            $('#event-audio-update').value !== clip)
+          throw new Error('update sound or reminder preferences did not persist');
+      }
+      $('[data-settings-tab="appearance"]').click();
+      step='scale-save';
       const scale = $('#character-scale');
       scale.value = '0.85';
       scale.dispatchEvent(new Event('input',{bubbles:true}));
@@ -164,6 +224,14 @@
       if (resized.appearance?.scale !== 0.85) throw new Error('pet scale mismatch');
       if (resized.settings.dragonOutfitId !== 'moonlit-gala') throw new Error('pet outfit mismatch');
       await until(() => $('#portrait[data-outfit="moonlit-gala"]'),'pet outfit');
+      step='update-chime';
+      const {audioUrl,eventAudioId} = await import('./src/shared/audio-library.js');
+      const clip = await fetch(audioUrl(eventAudioId('update',resized.settings)));
+      if (!clip.ok) throw new Error('missing bundled chime');
+      const context = new OfflineAudioContext(1,44100,44100);
+      const sound = await context.decodeAudioData(await clip.arrayBuffer());
+      if (Math.abs(sound.duration - 1.8) > 0.01 || !sound.getChannelData(0).some(v => v > 0.1))
+        throw new Error('invalid bundled chime');
     } else {
       step='bubble';
       await until(() => $('#message')?.textContent.trim(),step);

@@ -30,7 +30,7 @@ function Get-AssetNotices {
     ''
     'The pet assets and interface are adapted from https://github.com/InhamiRei/Codex-DragonGirl.'
     ''
-    '## Sound effects'
+    '## Original sound effects'
     ''
     'Source: DeepSeek Balance Whale Widget by MeteorNOX. See the original [provenance notice](' + $origin.Groups[1].Value + ').'
     'The audio is outside the source project''s MIT code license. No sublicense is granted. Rights remain with the original rights holders.'
@@ -47,6 +47,21 @@ function Get-AssetNotices {
         $seen[$file] = $true
         '| [' + $record.Groups[1].Value + '](' + $record.Groups[2].Value + ') | ' + $hash + ' |'
     }
+
+    # The tenth selectable clip has separate provenance and checksum.
+    $chime = 'web/assets/chimes/update.wav'
+    $chimeHash = 'ccdd117507dde03053e84d0544afa35149d73b1e332491e7396ac9fa6ad050fa'
+    if (!(Test-Path -LiteralPath $chime -PathType Leaf) -or
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $chime).Hash -ne $chimeHash) {
+        throw "Missing or damaged update chime: $chime"
+    }
+    ''
+    '## Update notification (tenth selectable clip)'
+    ''
+    '[Wind Chime Gentle.mp3](https://freesound.org/people/_natiKatz/sounds/530603/) by _natiKatz on Freesound, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).'
+    'Two short excerpts were slowed, filtered and mixed with soft reflections and a gentle fade.'
+    ''
+    '- `' + $chime + '` SHA-256: `' + $chimeHash + '`'
 }
 
 function Build-DistributionBinaries {

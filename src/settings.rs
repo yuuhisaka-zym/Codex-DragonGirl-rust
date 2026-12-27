@@ -236,6 +236,7 @@ fn normalize_with_startup(input: &Value, startup: &str) -> Value {
                 "end_a",
                 "ask_a",
                 "approve_a",
+                "update-chime",
                 "exp_orb",
             ],
         ) {
@@ -456,6 +457,71 @@ mod tests {
             assert_eq!(clean["startupMode"], "manual");
             assert_eq!(clean["launchAtLogin"], false);
         }
+    }
+
+    #[test]
+    fn startup_update_reminder_defaults_on_and_keeps_saved_choice() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        storage::write(&dir.join("settings.json"), &json!({"startupMode":"codex"})).unwrap();
+        let mut prefs = Preferences::load(dir).unwrap();
+        assert_eq!(prefs.settings["startupUpdateReminder"], true);
+        for enabled in [false, true] {
+            let mut draft = prefs.settings.clone();
+            draft["startupUpdateReminder"] = json!(enabled);
+            prefs.change(dir, "settings", &draft, false).unwrap();
+            prefs = Preferences::load(dir).unwrap();
+            assert_eq!(prefs.settings["startupUpdateReminder"], enabled);
+            assert_eq!(prefs.settings["startupMode"], "codex");
+        }
+    }
+
+    #[test]
+    fn update_alerts_and_audio_are_independent_and_persist_with_old_preferences() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let old = json!({
+            "volume": 0.42, "eventVolumes": {"complete": 0.5},
+            "eventSounds": {"complete": "ask_a"}, "startupUpdateReminder": false
+        });
+        storage::write(&dir.join("settings.json"), &old).unwrap();
+        let mut prefs = Preferences::load(dir).unwrap();
+        assert_eq!(prefs.settings["updateNotifications"], true);
+        assert_eq!(prefs.settings["updateSound"], true);
+        assert_eq!(prefs.settings["eventSounds"]["update"], "update-chime");
+        assert_eq!(prefs.settings["eventVolumes"]["update"].as_f64(), Some(1.0));
+        for (notify, sound, file, level) in [
+            (false, true, "ya2", 0.45),
+            (true, false, "cost_a", 0.0),
+            (true, true, "update-chime", 1.0),
+        ] {
+            let mut draft = prefs.settings.clone();
+            draft["updateNotifications"] = json!(notify);
+            draft["updateSound"] = json!(sound);
+            draft["eventSounds"]["update"] = json!(file);
+            draft["eventSounds"]["quota"] = json!("update-chime");
+            draft["eventVolumes"]["update"] = json!(level);
+            prefs.change(dir, "settings", &draft, false).unwrap();
+            prefs = Preferences::load(dir).unwrap();
+            let saved = &prefs.settings;
+            assert_eq!(saved["startupUpdateReminder"], false);
+            assert_eq!(saved["updateNotifications"], notify);
+            assert_eq!(saved["updateSound"], sound);
+            assert_eq!(saved["eventSounds"]["update"], file);
+            assert_eq!(saved["eventVolumes"]["update"].as_f64(), Some(level));
+            assert_eq!(saved["eventSounds"]["quota"], "update-chime");
+            assert_eq!(saved["volume"], 0.42);
+            assert_eq!(saved["eventVolumes"]["complete"], 0.5);
+            assert_eq!(saved["eventSounds"]["complete"], "ask_a");
+        }
+        let invalid = normalize(&json!({
+            "eventSounds": {"update": "../not-allowed.wav"},
+            "eventVolumes": {"update": 9}, "updateSound": 0, "updateNotifications": "off"
+        }));
+        assert_eq!(invalid["eventSounds"]["update"], "update-chime");
+        assert_eq!(invalid["eventVolumes"]["update"].as_f64(), Some(1.0));
+        assert_eq!(invalid["updateSound"], true);
+        assert_eq!(invalid["updateNotifications"], true);
     }
 
     #[test]

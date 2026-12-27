@@ -10,10 +10,12 @@ const defaults = require('../src/default-settings.json');
 const current = '1.10.5';
 const origin = 'http://tauri.localhost';
 const importedHome = '/example/imported-profile';
+const available = {status:'available', current, error:'',
+  release:{version:'2.0.0',notes:'- 离线测试',published:'2026-01-01T00:00:00Z'}};
 
 // Only the IPC boundary is mocked. Load the real dashboard, styles, audio and
 // portrait assets from web/ and observe the values the form actually submits.
-function installFixture({settings, shellVersion, importedHome, current}) {
+function installFixture({settings, shellVersion, importedHome, current, available}) {
   const listeners = new Map();
   const usage = {total:150, input:100, output:50, cached:10, reasoning:0, requests:1,
     coverage:1, pricedTokens:150, cost:0.001, daily:{}, models:{}, threads:[], unpriced:[]};
@@ -24,6 +26,8 @@ function installFixture({settings, shellVersion, importedHome, current}) {
       quota:{capturedAt:Date.now(), buckets:[{plan:'plus', windows:[{minutes:300, remaining:73}]}]}}],
   };
   window.calls = [];
+  window.menuPending = 'cached';
+  window.cachedUpdate = available;
   window.deliver = (channel,payload) => listeners.get(channel)?.({payload:structuredClone(payload)});
   window.__TAURI__ = {
     event:{listen:async(name,cb) => {
@@ -41,11 +45,11 @@ function installFixture({settings, shellVersion, importedHome, current}) {
         case 'report': return structuredClone(usage);
         case 'reset-view': return;
         case 'release-history': return [];
-        case 'update-status': return {status:'current', current};
+        case 'update-status': return window.cachedUpdate || {status:'current', current};
         case 'update-check': return window.updateFixture || {status:'error', current, error:'离线测试'};
         case 'take-menu-update': {
-          const pending = window.menuPending === true;
-          window.menuPending = false;
+          const pending = window.menuPending;
+          window.menuPending = null;
           return pending;
         }
         case 'dragon-equipment': {
@@ -118,16 +122,40 @@ async function run(browser) {
     }
     return route.fulfill({path:file,headers:{'Content-Security-Policy':config.app.security.csp}});
   });
-  await page.addInitScript(installFixture, {settings:defaults, shellVersion:config.version, importedHome, current});
+  await page.addInitScript(installFixture, {settings:defaults, shellVersion:config.version, importedHome, current, available});
   const pushScale = scale => page.evaluate(scale => {
     window.sample.appearance.scale = scale;
     window.deliver('snapshot',window.sample);
   },scale);
   const tab = name => page.locator('[data-tab="'+name+'"]').click();
   const settings = name => page.locator('[data-settings-tab="'+name+'"]').click();
+  // Simulate two wakeups for a single request to an already-open dashboard.
+  const requestUpdate = (action, fixture) => page.evaluate(({action, fixture}) => {
+    if (action === 'cached') window.cachedUpdate = fixture;
+    else window.updateFixture = fixture;
+    window.menuPending = action;
+    window.deliver('menu-update-check');
+    window.deliver('menu-update-check');
+  }, {action, fixture});
+  const remoteCalls = () => page.evaluate(() => window.calls.filter(key =>
+    ['update-check','release-history','open-release-history','update-release'].includes(key)));
   try {
     await page.goto(origin+'/dashboard/index.html');
     await page.waitForSelector('#metrics .metric');
+    // A bubble click before the renderer was ready should open the cached
+    // version, even while offline. Keep the current dashboard tab unchanged.
+    await page.waitForSelector('#app-update-dialog[open]');
+    assert.equal(await page.locator('#update-next').innerText(),'v2.0.0');
+    await page.locator('#update-close').click();
+    await requestUpdate('cached',null);
+    await page.waitForFunction(() => document.getElementById('toast').textContent.includes('暂无可查看的版本详情'));
+    assert.equal(await page.locator('#app-update-dialog').isVisible(),false);
+    await requestUpdate('cached',{...available, error:'模拟网络错误'});
+    await page.waitForSelector('#app-update-dialog[open]');
+    assert.equal(await page.locator('#update-message').innerText(),'模拟网络错误');
+    await page.locator('#update-close').click();
+    assert.equal(await page.locator('#changelog').isVisible(),false);
+    assert.deepEqual(await remoteCalls(),[]);
     assert.equal(await page.locator('#app-version').getAttribute('data-shell'),config.version);
     assert.equal(await page.locator('#app-version').getAttribute('title'),'Rust ' + config.version + ' · 上游基线 ' + current);
     assert.match(await page.locator('#accounts').innerText(), /73%/);
@@ -165,7 +193,7 @@ async function run(browser) {
     await page.waitForFunction(mode => document.getElementById('display-mode').value === mode,mode);
     await settings('sound');
     await page.waitForSelector('#sound-rows .sound-row');
-    await page.waitForFunction(() => document.querySelector('#audio-library-status').textContent.includes('9'));
+    await page.waitForFunction(() => document.querySelector('#audio-library-status').textContent.includes('10 段均可离线播放'));
     for (const row of ['bubble','statistics','instances','data','appearance']) await settings(row);
     const slider = page.locator('#character-scale');
     const label = page.locator('#scale-label');
@@ -230,21 +258,12 @@ async function run(browser) {
       await page.waitForFunction(() => document.getElementById('dirty-hint').dataset.dirty === 'false');
       assert.equal(await page.evaluate(() => window.sample.settings.selectedHome), automatic ? '' : importedHome);
     }
-    // Request from an already-open dashboard, with two wakeups for one click.
-    const checkFromMenu = fixture => page.evaluate(result => {
-      window.updateFixture = result;
-      window.menuPending = true;
-      window.deliver('menu-update-check');
-      window.deliver('menu-update-check');
-    }, fixture);
     const checks = () => page.evaluate(() => window.calls.filter(key => key === 'update-check').length);
     const before = await checks();
-    await checkFromMenu({status:'current', current, release:null, error:''});
+    await requestUpdate('check',{status:'current', current, release:null, error:''});
     await page.waitForSelector('#changelog:not([hidden])');
     await page.waitForFunction(() => document.getElementById('check-upstream').textContent === '已是最新版本');
     assert.equal(await checks(),before+1);
-    const available = {status:'available', current, error:'',
-      release:{version:'2.0.0',notes:'- 离线测试',published:'2026-01-01T00:00:00Z'}};
     const publishVersion = state => page.evaluate(update => window.deliver('version',update), state);
     const checkButton = page.locator('#check-upstream');
     await publishVersion({status:'checking', current, release:null, error:''});
@@ -256,7 +275,7 @@ async function run(browser) {
     await publishVersion({...available, error:'模拟网络错误'});
     assert.equal(await checkButton.textContent(),'重新检查');
     assert.equal(await checks(),before+1);
-    await checkFromMenu(available);
+    await requestUpdate('check',available);
     await page.waitForSelector('#app-update-dialog[open]');
     assert.equal(await page.locator('#update-next').innerText(),'v2.0.0');
     assert.equal(await checks(),before+2);

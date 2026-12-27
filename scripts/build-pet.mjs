@@ -19,7 +19,22 @@ function copyDir(folder, pattern) {
 }
 copyDir('assets/characters', /^assets\/characters\/(?:codex-dragon-girl[\w-]*\.png|codex-dragon-girl-prayer-eyes\.webp|avatars\/dragon\.webp|dragon-gear\/[\w/-]+\.webp|white-art\/original\/[\w-]+\.webp)$/);
 copyDir('assets/audio', /\/[0-9a-f]{32}\.(?:mp3|wav)$/);
-const locale = text('locales/zh-CN.json');
+let locale = text('locales/zh-CN.json');
+function addLocaleBefore(key, messages) {
+  const next = `    "${key}":`;
+  locale = replace(locale, next, messages + '\n' + next);
+}
+addLocaleBefore('ui.companion-per-instance', `    "ui.startup-update-reminder": "自动检查原版更新",
+    "ui.startup-update-hint": "启动时检查原版的最新正式版本，运行期间定时检查。恢复运行或重新联网后，会补报错过的更新。",`);
+addLocaleBefore('ui.sound-library', `    "ui.update-sound": "原版更新提示音",
+    "ui.update-sound-hint": "原版更新气泡出现时播放提示音。免打扰期间发现的更新，等免打扰结束后再提醒。",`);
+addLocaleBefore('ui.subagent-completion-alerts', `    "ui.update-notifications": "原版更新提醒",
+    "ui.update-notifications-hint": "发现新版本时弹出气泡，点击可查看更新日志。关闭后不再弹出气泡或播放提示音，自动检查和手动检查仍可使用。",`);
+addLocaleBefore('dashboard.quota-alert', `    "dashboard.original-update": "原版更新",`);
+addLocaleBefore('audio-library.rubber-duck', `    "audio-library.update-alert": "更新提示",`);
+locale = replace(locale, '可设为 2–60 秒，独立于用量统计。', '可设为 2–60 秒，不影响用量统计或原版更新的检查频率。');
+locale = replace(locale, '"dashboard.all-nine-built-in-sounds-are-ready": "九段原声音效已就绪"',
+  '"dashboard.built-in-sounds-ready": "内置音效已就绪"');
 JSON.parse(locale);
 files.set('locales/zh-CN.js','export default ' + locale.trimEnd() + ';\n');
 
@@ -134,8 +149,24 @@ const nativeInput = typeof bridge.onNativeGesture === 'function';`);
   if (path === 'src/shared/sad.js') code = replace(code,"'dragon://app/assets/characters/codex-dragon-girl-sad.png'",
     "new URL('../../assets/characters/codex-dragon-girl-sad.png', import.meta.url).href");
   if (path === 'src/shared/audio-library.js') {
+    code = replace(code, '仅记录原项目现有的两组按压音效与九段音频，不包含额外合成音。',
+      '前九段来自原项目，更新提示使用单独收录的音频。');
+    const endFiles = "].map((file) => localizedFields(file, 'label')));";
+    code = replace(code, endFiles, `  {
+    id: 'update-chime',
+    label: 'audio-library.update-alert',
+    sourceFile: 'Wind Chime Gentle.mp3',
+    sourceUrl: 'https://freesound.org/people/_natiKatz/sounds/530603/',
+    bytes: 158804,
+    sha256: 'ccdd117507dde03053e84d0544afa35149d73b1e332491e7396ac9fa6ad050fa',
+    localFile: 'update.wav',
+  },
+` + endFiles);
+    code = replace(code, "  quota: 'exp_orb',", "  update: 'update-chime',\n  quota: 'exp_orb',");
     code = replace(code, 'dragon://app/user-assets/', '/assets/audio/');
     code = replace(code, 'dragon://app/sound-library/', '/assets/sound-library/');
+    code = replace(code, 'export function audioUrl(id) {',
+      "export function audioUrl(id) {\n  if (id === 'update-chime') return '/assets/chimes/update.wav';");
   }
   for (const [,specifier] of code.matchAll(/^\s*(?:import|export)\s+(?:[^;'"]*?\s+from\s+)?['"]([^'"]+)['"]/gm)) {
     if (specifier === '../../locales/zh-CN.js') continue;

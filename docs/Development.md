@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [安装、使用及数据迁移](Windows.md)
 
-源码和打包脚本均在 `main`。要查看与 V1.0.1 安装包对应的版本，请检出 [v1.0.1](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.1)。下文命令均在工程根目录运行。
+源码和打包脚本均在 `main`。要查看与 V1.0.2 安装包对应的版本，请检出 [v1.0.2](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.2)。下文命令均在工程根目录运行。
 
 ## 快速开始
 
@@ -15,7 +15,7 @@ cargo build --locked --release --bin dragon-girl-rust
 
 ## 制作 Windows 安装包
 
-在 PowerShell 7 中运行以下脚本，生成 `dist/DragonGirl-Rust-Setup-V1.0.1-x64-YYYYMMDD.exe`。首次构建会下载并校验 NSIS 3.13 和微软签名的 WebView2 引导程序，缓存位于 `target/installer-tools`。可用 `-ToolsDir` 指定已有工具缓存，或用 `-Proxy` 指定下载代理。
+在 PowerShell 7 中运行以下脚本，生成 `dist/DragonGirl-Rust-Setup-V1.0.2-x64-YYYYMMDD.exe`。首次构建会下载并校验 NSIS 3.13 和微软签名的 WebView2 引导程序，缓存位于 `target/installer-tools`。可用 `-ToolsDir` 指定已有工具缓存，或用 `-Proxy` 指定下载代理。
 
 ```powershell
 .\scripts\Build-Installer.ps1
@@ -39,7 +39,8 @@ $zip = Get-ChildItem dist -File -Filter '*.zip' | Sort-Object LastWriteTime -Des
 
 - `src/backend.rs` 直接处理管理页与桌宠请求。`src/accounts`、`src/ledger`、`src/tasks.rs`、`src/api_usage`、`src/remote` 和 `src/settings.rs` 实现原生逻辑。后台线程分别处理账号、账本、API 来源和日志。账号读取按需短暂启动本机原生 Codex CLI。
 - `src/*.rs` 管理 Win32 窗口、贴边跟随、透明命中、文件选择、凭据保护和按窗口区分的命令权限。悬浮窗不激活，管理页可正常获得焦点。气泡按需创建，隐藏闲置 30 秒后释放。
-- `web/` 存放随程序嵌入的 WebView2 页面、脚本和素材。打包脚本直接读取 `web/src/shared/audio-library.js`，校验九个音效文件的来源与哈希。
+- `web/` 存放随程序嵌入的 WebView2 页面、脚本和素材。打包脚本读取 `web/src/shared/audio-library.js`，校验原有九段音效的来源与哈希，并单独校验第十段音效 `web/assets/chimes/update.wav` 的 SHA-256。更新提醒默认使用这段风铃。随包的 `ASSETS.md` 会列出它的来源、CC0 1.0 声明和剪辑说明。
+- `startupUpdateReminder`、`updateNotifications` 和 `updateSound` 分别控制原版自动检查、提醒和音效，默认开启。只比较 `InhamiRei/Codex-DragonGirl` 的正式版和基线 `1.10.5`。会话内按版本去重，免打扰时只保留最新结果。集成测试通过离线版本数据验证补报、点击打开缓存说明和同版本去重。更新音效为第十个可选音效，事件键为 `update`。
 
 以下可选工具使用 Node.js 读取单独的上游源码目录，检查原版接口及界面资源。仓库不再保存原版后端副本。接口清单基于 1.10.4，当前界面含后续移植和 Rust 版专用设置。对照新版上游时会有差异，请逐项核对，直接重新生成会覆盖本地界面改动。
 

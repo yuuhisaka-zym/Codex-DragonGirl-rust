@@ -130,6 +130,13 @@ window.dragonGirl = Object.freeze({
 });
 
 const check = document.getElementById('check-upstream');
+function updateToast(message) {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.hidden = false;
+  setTimeout(() => { if (toast.textContent === message) toast.hidden = true; },5000);
+}
+
 check.addEventListener('click', async () => {
   check.disabled = true;
   check.textContent = '正在检查…';
@@ -139,10 +146,7 @@ check.addEventListener('click', async () => {
     if (status?.release) document.getElementById('app-update-button').click();
   } catch (error) {
     check.textContent = '重新检查';
-    const toast = document.getElementById('toast');
-    toast.textContent = error.message;
-    toast.hidden = false;
-    setTimeout(() => { if (toast.textContent === error.message) toast.hidden = true; },5000);
+    updateToast(error.message);
   } finally {
     check.disabled = false;
   }
@@ -159,15 +163,22 @@ try {
     for (const unsubscribe of stop) void unsubscribe();
   }, {once:true});
   await import('./renderer/dashboard.js');
-  // The command reply and the ready event can race on a cold launch.
-  // Rust consumes the request once. Reuse the same button and release dialog.
-  async function checkFromMenu() {
-    if (await core.invoke('backend', {method:'take-menu-update'}) !== true) return;
-    check.click();
-    document.querySelector('.main-nav [data-tab="changelog"]').click();
+  // The initial query and the window event can race. Rust hands out each
+  // request once, after the renderer has bound the release dialog.
+  async function handleUpdateRequest() {
+    const action = await core.invoke('backend', {method:'take-menu-update'});
+    if (action === 'cached') {
+      // Both the check button and the changelog tab would contact GitHub.
+      const status = await command('update-status');
+      if (status?.release) document.getElementById('app-update-button').click();
+      else updateToast('暂无可查看的版本详情，可手动检查上游版本。');
+    } else if (action === 'check') {
+      check.click();
+      document.querySelector('.main-nav [data-tab="changelog"]').click();
+    }
   }
-  stop.push(await event.listen('menu-update-check', () => checkFromMenu().catch(fail)));
-  await checkFromMenu();
+  stop.push(await event.listen('menu-update-check', () => handleUpdateRequest().catch(fail)));
+  await handleUpdateRequest();
 } catch (error) {
   fail(error);
 }

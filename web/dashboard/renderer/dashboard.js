@@ -57,6 +57,7 @@ const names = {
   error: 'dashboard.task-failed',
   question: 'dashboard.waiting-for-reply',
   approval: 'dashboard.waiting-for-approval',
+  update: 'dashboard.original-update',
   quota: 'dashboard.quota-alert',
 };
 // 所有用户或日志文本以 textContent 创建，避免注入 HTML。
@@ -1569,7 +1570,7 @@ async function start() {
     button.disabled = true;
     button.textContent = t('dashboard.repairing-and-verifying');
     try {
-      if (await receiveAudioRepair(await call('install-audio'))) toast(t('dashboard.all-nine-built-in-sounds-are-ready'));
+      if (await receiveAudioRepair(await call('install-audio'))) toast(t('dashboard.built-in-sounds-ready'));
       else toast(sound.lastError || t('dashboard.couldn-t-repair-sounds-try-again'));
     } catch (error) {
       toast(error.message || t('dashboard.couldn-t-repair-sounds-try-again'));

@@ -123,7 +123,8 @@ impl Service {
                         next_meal = Instant::now() + Duration::from_secs(3);
                     }
                     if let Ok(mut r) = s.remote.try_lock() {
-                        r.tick();
+                        let automatic = s.state().prefs.settings["startupUpdateReminder"] == true;
+                        r.tick(automatic);
                         s.drain_remote(&mut r)
                     }
                 }
@@ -454,7 +455,7 @@ impl Service {
     }
     pub(super) fn drain_remote(&self, r: &mut Remote) {
         let reminders = r.reminders();
-        let (changed, silent) = {
+        let (mut changed, silent) = {
             let mut s = self.state();
             let changed = reminders != s.reminders;
             s.reminders = reminders;
@@ -463,7 +464,11 @@ impl Service {
             (changed, s.quiet())
         };
         for (name, v) in r.events() {
-            if name != "notice" || !silent {
+            if name == "release-checked" {
+                changed |= self
+                    .state()
+                    .release_checked(v["version"].as_str(), v["automatic"] == true);
+            } else if name != "notice" || !silent {
                 self.emit(name, &v)
             }
         }

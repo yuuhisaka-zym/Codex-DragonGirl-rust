@@ -420,7 +420,65 @@ fn check_bubble_input(app: &AppHandle) -> Value {
             if !bubble_message(app, "notice", false) || !bubble_message(app, "hidden", false) {
                 return failure("close-notice");
             }
-            return json!({"ok":true,"usage":true,"taskTime":true,"grin":true,"dismiss":true,"scroll":true,"transparentCorners":true});
+            // Route a synthetic stable release through the actual policy and
+            // minute-snapshot path. Never contact GitHub in this fixture.
+            let mut prefs = snapshot["settings"].clone();
+            prefs["quietStart"] = json!("00:00");
+            prefs["quietEnd"] = json!("00:00");
+            let save = |value: &Value| {
+                service.call("command", json!({"command":"settings","value":value}))
+            };
+            if save(&prefs).is_err() {
+                return failure("start-quiet");
+            }
+            service.seed_update_fixture();
+            let quiet = service.call("pet-state", json!({})).unwrap_or_default();
+            if quiet["quiet"] != true || !quiet["updateVersion"].is_null() {
+                return failure("quiet-update");
+            }
+            if save(&snapshot["settings"]).is_err() {
+                return failure("end-quiet");
+            }
+            if !(0..45).any(|_| {
+                thread::sleep(Duration::from_millis(35));
+                on_ui(app, |d| {
+                    d.balloon
+                        .as_ref()
+                        .is_some_and(|b| b.content["text"] == "叮~叮！有新版本哟！")
+                }) == Some(true)
+            }) || !bubble_message(app, "notice", false)
+                || !bubble_message(app, "hidden", false)
+            {
+                return failure("startup-update");
+            }
+            let Some(dashboard) = app.get_webview_window("dashboard") else {
+                return failure("update-dashboard");
+            };
+            // A fresh check in this fixture would report an offline error.
+            let cached = (0..50).any(|_| {
+                let _ = dashboard.eval(r##"
+                if (document.querySelector('#app-update-dialog').open &&
+                    document.querySelector('#update-next').textContent === 'v9.8.7' &&
+                    document.querySelector('#update-notes').textContent.includes('Offline update fixture') &&
+                    document.querySelector('#update-message').dataset.error === 'false') {
+                    document.querySelector('#update-close').click();
+                    window.__TAURI__.core.invoke('check_view',{report:{cachedUpdate:true}});
+                }"##);
+                thread::sleep(Duration::from_millis(40));
+                app.state::<Report>().0.lock().unwrap().get("dashboard")
+                    .is_some_and(|v| v["cachedUpdate"] == true)
+            });
+            if !cached {
+                return failure("cached-release");
+            }
+            service.seed_update_fixture();
+            if !service
+                .call("pet-state", json!({}))
+                .is_ok_and(|v| v["updateVersion"].is_null())
+            {
+                return failure("repeated-update");
+            }
+            return json!({"ok":true,"usage":true,"taskTime":true,"grin":true,"dismiss":true,"scroll":true,"transparentCorners":true,"startupUpdate":true,"quietUpdate":true,"cachedUpdate":true});
         }
     }
     failure("scroll")

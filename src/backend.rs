@@ -116,6 +116,13 @@ pub struct Service {
     test_dir: Mutex<Option<tempfile::TempDir>>,
 }
 impl Service {
+    pub(crate) fn seed_update_fixture(&self) {
+        if self.fixture && crate::integration::active(&self.app) {
+            let mut remote = self.remote.lock().unwrap();
+            remote.seed_update_fixture();
+            self.drain_remote(&mut remote);
+        }
+    }
     // Only exercised by the isolated packaged WebView test, never registered as an IPC command.
     pub(crate) fn seed_wait_fixture(&self) {
         if !self.fixture || !crate::integration::active(&self.app) {
@@ -163,7 +170,10 @@ impl Service {
             accounts.refresh(&instances, &Value::Null, true);
             instances = accounts.discover(&prefs.settings, &Value::Null);
         }
-        let remote = Remote::new(&directory, fixture);
+        let mut remote = Remote::new(&directory, fixture);
+        if prefs.settings["startupUpdateReminder"] == true {
+            remote.check_on_startup();
+        }
         let api = ApiUsage::new(&directory, fixture);
         let mut state = State::new(prefs, instances, remote.reminders());
         state.select();
@@ -350,6 +360,7 @@ impl Service {
             };
             let mut s = self.state();
             s.prefs = prefs;
+            s.apply_update_preferences();
             if let Some(items) = profiles {
                 s.apply_profiles(items);
             }
@@ -432,7 +443,9 @@ impl Service {
             "follow-offset" => self.change("follow-offset", &p),
             "dashboard-open" => {
                 let mut r = self.remote.lock().unwrap();
-                r.dashboard_open();
+                if self.state().prefs.settings["startupUpdateReminder"] == true {
+                    r.dashboard_open();
+                }
                 self.drain_remote(&mut r);
                 Ok(Value::Null)
             }
@@ -543,6 +556,14 @@ pub async fn backend(window: WebviewWindow, method: String, params: Option<Value
     let params = params.unwrap_or_else(|| json!({}));
     tauri::async_runtime::spawn_blocking(move || match (label.as_str(), method.as_str()) {
         ("main", "pet-state") => service.call("pet-state", json!({})),
+        ("main", "update-shown") => {
+            let shown = service.state().update_shown(text(&params["version"]));
+            Ok(json!(shown))
+        }
+        ("main", "open-upstream") => {
+            crate::views::show_cached_update(&service.app);
+            Ok(json!(true))
+        }
         ("waits", "dismiss-wait") => {
             let id = params["id"].as_u64().ok_or("无效的待办编号")?;
             let removed = service.state().tasks.dismiss_wait(id);

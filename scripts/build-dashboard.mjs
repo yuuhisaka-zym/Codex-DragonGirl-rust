@@ -36,6 +36,26 @@ html = substitute(html,'src="dashboard.js"', 'src="bridge.js"');
 html = substitute(html,'<p data-i18n="ui.resize-the-companion-and-keep-the-bubble"></p>',
   '<p>保存后调整角色和气泡大小。右键龙娘也可立即切换大小。</p>');
 html = substitute(html,'<button id="changelog-github"', '<button type="button" id="check-upstream">检查上游版本</button>\n          <button id="changelog-github"');
+function addUpdateSwitch(after, id, name, hint = id + '-hint') {
+  const anchor = html.indexOf(`id="${after}"`);
+  const close = '\n                  </div>';
+  const end = html.indexOf(close, anchor);
+  if (anchor === -1 || end === -1) throw new Error('找不到设置行 ' + after);
+  const row = `                  <div class="setting-row">
+                    <div class="setting-copy">
+                      <label for="${id}" data-i18n="ui.${id}"></label>
+                      <p id="${hint}" data-i18n="ui.${hint}"></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="${id}" name="${name}" type="checkbox" class="switch"
+                        role="switch" aria-describedby="${hint}" />
+                    </div>
+                  </div>`;
+  html = html.slice(0, end + close.length) + '\n' + row + html.slice(end + close.length);
+}
+addUpdateSwitch('selected-home', 'startup-update-reminder', 'startupUpdateReminder', 'startup-update-hint');
+addUpdateSwitch('approval-sound', 'update-sound', 'updateSound');
+addUpdateSwitch('reset-reminders', 'update-notifications', 'updateNotifications');
 emit('index.html',html);
 
 for (const filename of modulePaths) {
@@ -48,6 +68,9 @@ for (const filename of modulePaths) {
     modulePaths.add(path.posix.join(path.posix.dirname(filename), dependency));
   }
   if (filename === 'renderer/dashboard.js') {
+    data = substitute(data, "  quota: 'dashboard.quota-alert',",
+      "  update: 'dashboard.original-update',\n  quota: 'dashboard.quota-alert',");
+    data = substitute(data, 'dashboard.all-nine-built-in-sounds-are-ready', 'dashboard.built-in-sounds-ready');
     // The Rust bridge routes queued menu checks after the page binds its controls.
     data = substitute(data, '\nstart().catch(', '\nawait start().catch(');
     data = substitute(data, `  updateSelect(
@@ -80,8 +103,14 @@ for (const filename of modulePaths) {
   if (filename === 'renderer/companion-config.js' || filename === 'shared/characters.js')
     data = substitute(data, "'dragon://app/'", "new URL('../../', import.meta.url).href");
   if (filename === 'shared/audio-library.js') {
-    data = data.replace(/if \(isCustomAudioId\(id\)\) return .*?;/, 'if (isCustomAudioId(id)) return null;');
-    data = substitute(data, 'dragon://app/user-assets/', '/assets/audio/');
+    data = `// 管理页和挂件共用内置音效清单。管理页只允许试听打包的音效。
+import { audioUrl as assetUrl, isCustomAudioId } from '../../src/shared/audio-library.js';
+export * from '../../src/shared/audio-library.js';
+
+export function audioUrl(id) {
+  return isCustomAudioId(id) ? null : assetUrl(id);
+}
+`;
   }
   emit(filename,data);
 }

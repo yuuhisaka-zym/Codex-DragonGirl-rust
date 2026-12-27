@@ -132,7 +132,7 @@ export class SoundEngine {
     }
   }
 
-  // 九段原声和点击片段提前解码，预热失败后给布局更新留出重试间隔。
+  // 内置音效和点击片段提前解码，预热失败后给布局更新留出重试间隔。
   warm() {
     if (this.warming) return this.warming;
     if (this.now() < this.warmRetryAt) return Promise.resolve(false);

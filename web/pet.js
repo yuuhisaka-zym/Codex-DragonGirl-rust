@@ -23,6 +23,7 @@ let initialized = false;
 let visible = true;
 let dragging = false;
 let lastMeal;
+const shownUpdates = new Set();
 let activeNotice;
 const invokeAction = (method,params) => invoke('backend',{method,params})
   .catch(error => console.warn('桌面操作未完成',error));
@@ -133,6 +134,7 @@ function waveState({id,started}) {
   // Release the hands and the completed prayer together on the first frame,
   // or immediately when there is no eligible Codex window.
   if (bubble?.typingId === id) hide(true);
+  if (!started) showPendingUpdate();
 }
 
 function setBubble(model) {
@@ -151,6 +153,8 @@ function hide(keepWave = false) {
   clearTimeout(timer);
   activeNotice = null;
   if (bubble) setBubble(null);
+  // A hide can be part of a state change. Wait until the new state is applied.
+  if (state.updateVersion && !shownUpdates.has(state.updateVersion)) queueMicrotask(showPendingUpdate);
 }
 
 function show(content,kind,refresh = false) {
@@ -226,12 +230,14 @@ function receive(payload) {
   refreshLayout();
   if (!initialized) return;
   if (settings().speechEnabled === false && bubble && !praying) hide();
+  if (activeNotice?.event === 'update' && !allowsUpdate()) hide();
   if (waveId !== null && (settings().motion === false || settings().expressionsEnabled === false)) hide();
   if (bubble?.kind === 'usage' && payload.usage && JSON.stringify(previousUsage) !== JSON.stringify(payload.usage))
     show(payload.usage,'usage',true);
   runtime(payload,switched);
   if (bubble && (previousScale !== state.appearance?.scale || previousBubbleScale !== settings().bubbleScale))
     positionBubble();
+  showPendingUpdate();
 }
 
 function handleClick(test) {
@@ -249,9 +255,28 @@ function handleClick(test) {
     publish('expression',grin ? 'grin' : tapExpression(state.instance));
 }
 
+function allowsUpdate() {
+  const s = settings();
+  return !state.quiet && s.speechEnabled !== false &&
+    s.startupUpdateReminder !== false && s.updateNotifications !== false;
+}
+
+// A release may arrive before the portrait loads, during a prayer, or while
+// a higher priority bubble is visible. Acknowledge only the version displayed.
+function showPendingUpdate() {
+  const version = state.updateVersion;
+  if (!version || shownUpdates.has(version) || !initialized || !workArea ||
+      !visible || dragging || bubble || praying || waveId !== null || !allowsUpdate()) return;
+  if (!notify({event:'update', text:'叮~叮！有新版本哟！'})) return;
+  shownUpdates.add(version);
+  void invokeAction('update-shown',{version});
+}
+
 function notify(message,kind='notice') {
   if (!message || !visible || dragging) return false;
-  if (message.event && message.event !== 'reset') publish('sound',message.event);
+  if (message.event && message.event !== 'reset' &&
+      (message.event !== 'update' || (settings().updateSound !== false && settings().soundEnabled)))
+    publish('sound',message.event);
   if (praying || waveId !== null) return false;
   const content = message.turnUsage ? completionBubble(message.turnUsage)
     : message.dialogueKind ? say(message.dialogueKind) : message.text;
@@ -288,6 +313,8 @@ function clickBubble() {
   if (bubble?.kind === 'notice' && notice) {
     if (notice.event === 'reset' && notice.postId)
       void invokeAction('open-announcement',{id:notice.postId});
+    else if (notice.event === 'update')
+      void invokeAction('open-upstream');
     else if (notice.dialogueKind === 'complete' && notice.home && notice.focusOnClick)
       void invokeAction('focus-completed',{id:notice.home});
   }
@@ -316,6 +343,7 @@ window.dragonGirl = Object.freeze({
     new MutationObserver(updateMask).observe(document.getElementById('portrait-slot'),{childList:true});
     refreshLayout();
     runtime(state);
+    showPendingUpdate();
   },
   assetError() { console.error('龙娘素材初始化失败'); }
 });
@@ -342,6 +370,7 @@ const handlers = {
   'pet-work-area':area => {
     workArea = area;
     if (bubble) positionBubble();
+    else showPendingUpdate();
   },
   'pet-click':handleClick,
   'pet-cursor':point => {
@@ -359,9 +388,15 @@ const handlers = {
       publish('cancel');
     }
     refreshLayout();
+    showPendingUpdate();
   },
   'pet-gesture':value => publish('gesture',value),
-  'pet-dragging':active => { dragging = active; if (active) hide(); publish('drag',active); },
+  'pet-dragging':active => {
+    dragging = active;
+    if (active) hide();
+    else showPendingUpdate();
+    publish('drag',active);
+  },
   'notice-relay':updateCost,
   'wait-sound':event => {
     if ((event === 'question' || event === 'approval') && settings().soundEnabled && settings()[event+'Sound'])

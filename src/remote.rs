@@ -3,6 +3,8 @@
 mod releases;
 mod resets;
 
+pub(crate) use releases::version as release_number;
+
 use chrono::{DateTime, NaiveDateTime, Utc};
 use reqwest::{blocking::Client, header, redirect};
 use serde_json::{json, Value};
@@ -169,6 +171,7 @@ pub struct Remote {
     releases: releases::Releases,
     resets: resets::Resets,
     update_task: Option<Arc<ReleaseJob>>,
+    update_is_automatic: bool,
     history_task: Option<Arc<ReleaseJob>>,
     foreground_next: i64,
     reset_task: Option<JoinHandle<resets::Batch>>,
@@ -182,6 +185,7 @@ impl Remote {
             releases: releases::Releases::new(),
             resets: resets::Resets::new(dir),
             update_task: None,
+            update_is_automatic: false,
             history_task: None,
             foreground_next: 0,
             reset_task: None,
@@ -191,6 +195,11 @@ impl Remote {
 
     pub fn reminders(&self) -> bool {
         self.resets.reminders()
+    }
+
+    // Start before the dashboard or the timer can request the same lookup.
+    pub fn check_on_startup(&mut self) {
+        self.check(false, false);
     }
 
     pub fn events(&mut self) -> Vec<(&'static str, Value)> {
@@ -215,6 +224,16 @@ impl Remote {
 
     fn apply_update(&mut self, reply: &Response, stamp: i64) {
         self.releases.checked(reply, stamp);
+        // A failed refresh retains cached notes. Neither announce them again
+        // nor discard a valid reminder deferred during quiet hours.
+        let automatic = std::mem::take(&mut self.update_is_automatic);
+        if self.releases.state["error"] == "" {
+            let version = &self.releases.state["release"]["version"];
+            self.pending.push((
+                "release-checked",
+                json!({"version":version,"automatic":automatic}),
+            ));
+        }
         self.foreground_next = if self.releases.state["error"] == "" {
             stamp + 15 * 60_000
         } else {
@@ -238,6 +257,9 @@ impl Remote {
             return;
         }
         if self.update_task.is_none() {
+            // Background retries and dashboard refreshes use the same path
+            // as startup. Manual checks already present their result in the UI.
+            self.update_is_automatic = !manual;
             self.releases.state["status"] = json!("checking");
             self.releases.state["error"] = json!("");
             self.publish_version();
@@ -248,6 +270,18 @@ impl Remote {
                     get(&format!("{}/latest", releases::API), releases::MIME, 15)
                 }));
             }
+        }
+    }
+
+    // Called only from the isolated WebView test. No external fixture input.
+    pub(crate) fn seed_update_fixture(&mut self) {
+        if self.fixture {
+            self.update_is_automatic = true;
+            self.apply_update(&Response {
+                status: 200,
+                body: json!({"tag_name":"v9.8.7","body":"Offline update fixture","published_at":"2026-01-01T00:00:00Z"}).to_string(),
+                retry: 0,
+            }, now());
         }
     }
 
@@ -334,7 +368,7 @@ impl Remote {
         self.publish_reset();
     }
 
-    pub fn tick(&mut self) {
+    pub fn tick(&mut self, automatic_updates: bool) {
         if self.fixture {
             return;
         }
@@ -356,7 +390,9 @@ impl Remote {
             }
             self.publish_reset();
         }
-        self.check(false, false);
+        if automatic_updates {
+            self.check(false, false);
+        }
         self.refresh(false);
     }
 
@@ -396,9 +432,95 @@ mod tests {
     use super::*;
 
     #[test]
+    fn automatic_checks_report_only_new_stable_releases() {
+        let dir = tempfile::tempdir().unwrap();
+        let newer = || Response::sample(&json!({"tag_name":"v2.0.0"}));
+        for (reply, expected) in [
+            (newer(), 1),
+            (Response::sample(&json!({"tag_name":UPSTREAM})), 0),
+            (Response::sample(&json!({"tag_name":"1.0.1"})), 0),
+            (
+                Response::sample(&json!({"tag_name":"v2.0.0","draft":true})),
+                0,
+            ),
+            (
+                Response::sample(&json!({"tag_name":"v2.0.0","prerelease":true})),
+                0,
+            ),
+            (Response::sample(&json!({"tag_name":"v2.0.0-rc.1"})), 0),
+            (Response::default(), 0),
+        ] {
+            let mut remote = Remote::new(dir.path(), false);
+            // Supply the shared in-flight job without using the network.
+            remote.update_task = Some(ReleaseJob::start("test-startup", move || reply));
+            remote.update_is_automatic = true;
+            remote.check_on_startup();
+            remote.dashboard_open();
+            remote.complete_update();
+            let notices = remote
+                .events()
+                .into_iter()
+                .filter(|(kind, v)| {
+                    *kind == "release-checked" && v["automatic"] == true && v["version"] == "2.0.0"
+                })
+                .count();
+            assert_eq!(notices, expected);
+        }
+    }
+
+    #[test]
+    fn disabled_automatic_check_does_not_notify_on_manual_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut remote = Remote::new(dir.path(), false);
+        remote.tick(false);
+        assert!(remote.update_task.is_none());
+        remote.apply_update(&Response::sample(&json!({"tag_name":"v2.0.0"})), now());
+        assert_eq!(remote.releases.state["status"], "available");
+        assert!(remote
+            .events()
+            .iter()
+            .any(|(kind, v)| *kind == "release-checked" && v["automatic"] == false));
+    }
+
+    #[test]
+    fn retry_and_later_polls_recover_without_announcing_stale_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Remote::new(dir.path(), false);
+        for (reply, expected) in [
+            (Response::default(), None),
+            (
+                Response::sample(&json!({"tag_name":"v1.11.0"})),
+                Some(json!("1.11.0")),
+            ),
+            (Response::default(), None),
+            (
+                Response::sample(&json!({"tag_name":"v1.12.0"})),
+                Some(json!("1.12.0")),
+            ),
+            (
+                Response::sample(&json!({"tag_name":UPSTREAM})),
+                Some(Value::Null),
+            ),
+        ] {
+            r.update_is_automatic = true;
+            r.apply_update(&reply, now());
+            let event = r
+                .events()
+                .into_iter()
+                .find(|(name, _)| *name == "release-checked");
+            assert_eq!(
+                event.map(|(_, v)| v),
+                expected.map(|v| json!({"automatic":true,"version":v}))
+            );
+        }
+    }
+
+    #[test]
     fn fixture_never_starts_a_network_worker() {
         let dir = tempfile::tempdir().unwrap();
         let mut r = Remote::new(dir.path(), true);
+        r.check_on_startup();
+        assert!(!r.update_is_automatic);
         r.dashboard_open();
         assert!(r.update_task.is_none());
         let empty = Value::Null;
@@ -422,7 +544,7 @@ mod tests {
         r.command("reset-view", &json!(true)).unwrap();
         r.command("reset-reminders", &json!(true)).unwrap();
         r.command("reset-refresh", &empty).unwrap();
-        r.tick();
+        r.tick(true);
         assert!(r.reminders());
         assert!(r.reset_task.is_none());
         assert!(r.update_task.is_none());

@@ -29,8 +29,15 @@ foreach ($name in $expected) {
 if ($files.Count -ne $expected.Count -or (Get-ChildItem -LiteralPath $bin -Directory -Force)) {
     throw 'Unexpected portable package contents, check for runtimes or user data'
 }
-if ((Select-String -LiteralPath "$bin\ASSETS.md" -Pattern '[a-f0-9]{64}').Count -ne 9) {
-    throw 'Missing asset credits'
+$credits = Get-Content -Raw -Encoding UTF8 -LiteralPath "$bin\ASSETS.md"
+if ([regex]::Matches($credits, '(?m)^\| \[.+\| [a-f0-9]{64} \|\r?$').Count -ne 9) {
+    throw 'Missing selectable sound credits'
+}
+$chimeHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "$root\web\assets\chimes\update.wav").Hash.ToLowerInvariant()
+if (!$credits.Contains('https://freesound.org/people/_natiKatz/sounds/530603/') -or
+    !$credits.Contains('https://creativecommons.org/publicdomain/zero/1.0/') -or
+    !$credits.Contains('`web/assets/chimes/update.wav` SHA-256: `' + $chimeHash + '`')) {
+    throw 'Missing or incorrect update chime credits'
 }
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum
 "Extracted $($files.Count) files ($([Math]::Round($bytes/1MB,2)) MiB)"

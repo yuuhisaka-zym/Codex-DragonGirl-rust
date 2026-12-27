@@ -6,6 +6,7 @@ import {
 // 内置清单固定，布局更新时复用编号数组。
 const originalIds = AUDIO_FILES.map((file) => file.id);
 const DEVICE_TIMEOUT = 2000;
+const SHORT_SOUND_WINDOW_MS = 250;
 export const AUDIO_LOAD_TIMEOUT = 12000;
 const IDLE_MS = 15000;
 const CLOCK_CHECK_MS = 1000;
@@ -48,7 +49,7 @@ export class SoundEngine {
     this.warmIds = originalIds;
     this.active = new Set();
     this.generation = 0;
-    this.sequence = 0;
+    this.noticeRequest = null;
     this.played = 0;
     this.interaction = null;
     this.lastError = null;
@@ -74,6 +75,12 @@ export class SoundEngine {
       if (this.clickClips.size) this.warming = null;
       for (const id of this.buffers.keys()) if (isCustomAudioId(id)) this.buffers.delete(id);
       return Promise.resolve(false);
+    }
+    // 只取消自动风铃，避免关掉更新音时打断任务提醒或用户主动试听。
+    if (!this.canPlayUpdate()) {
+      if (this.noticeRequest?.event === 'update') this.noticeRequest = null;
+      for (const voice of this.active)
+        if (voice.channel === 'notice' && voice.event === 'update') this.stopChannel('notice', voice.id);
     }
     for (const voice of this.active) {
       const now = voice.device.ctx.currentTime;
@@ -132,7 +139,7 @@ export class SoundEngine {
     }
   }
 
-  // 九段原声和点击片段提前解码，预热失败后给布局更新留出重试间隔。
+  // 内置音效和点击片段提前解码，预热失败后给布局更新留出重试间隔。
   warm() {
     if (this.warming) return this.warming;
     if (this.now() < this.warmRetryAt) return Promise.resolve(false);
@@ -154,6 +161,7 @@ export class SoundEngine {
   // 手动修复直接废弃旧设备、预热任务和缓存，按原有事件分配重新读盘。
   recheckLibrary() {
     this.generation++;
+    this.noticeRequest = null;
     this.interaction = null;
     this.retireDevice(this.device);
     this.buffers.clear();
@@ -281,6 +289,12 @@ export class SoundEngine {
     );
   }
 
+  canPlayUpdate() {
+    const s = this.settings;
+    return s.soundEnabled && s.speechEnabled !== false && s.updateSound !== false && s.updateNotifications !== false &&
+      s.startupUpdateReminder !== false && this.volume('update') > 0;
+  }
+
   // 缓冲和设备都已就绪时同步起播；任何等待结束后再次验证手势或试听是否还有效。
   preparePlayback(valid, getBuffer, start) {
     let device;
@@ -324,7 +338,7 @@ export class SoundEngine {
   readyBuffer(id, requestedAt, valid, start) {
     if (!id) return Promise.resolve(false);
     return this.preparePlayback(valid, (device) => this.buffers.get(id) ?? this.load(id, device).then((buffer) =>
-      requestedAt !== null && !isCustomAudioId(id) && this.now() - requestedAt > 250 ? null : buffer), start);
+      requestedAt !== null && !isCustomAudioId(id) && this.now() - requestedAt > SHORT_SOUND_WINDOW_MS ? null : buffer), start);
   }
 
   // 新的按压锁定本次手势的两个选择，只有原来配套的短音保留提前衔接。
@@ -391,19 +405,28 @@ export class SoundEngine {
     }
     if (this.volume(event) === 0) return Promise.resolve(false);
     const channel = preview ? 'preview' : 'notice';
+    const update = !preview && event === 'update';
+    // 风铃不排队，也不抢占尚在解码、恢复设备或正在播放的任务音。
+    if (update && (!this.canPlayUpdate() || this.noticeRequest ||
+        [...this.active].some(voice => voice.channel === 'notice'))) return Promise.resolve(false);
     this.stopChannel(channel);
-    const generation = this.generation, request = ++this.sequence;
-    this[channel + 'Request'] = request;
-    return this.readyBuffer(id, preview ? null : this.now(),
-      () => generation === this.generation && this[channel + 'Request'] === request,
-      (buffer, device) => this.startBuffer(device, id, buffer, event, device.ctx.currentTime, channel));
+    const generation = this.generation, requestedAt = preview ? null : this.now();
+    const key = channel + 'Request', request = this[key] = { event };
+    return this.readyBuffer(id, requestedAt,
+      () => generation === this.generation && this[key] === request &&
+        (!update || (this.canPlayUpdate() && this.now() - requestedAt <= SHORT_SOUND_WINDOW_MS)),
+      (buffer, device) => this.startBuffer(device, id, buffer, event, device.ctx.currentTime, channel))
+      .finally(() => {
+        // 老请求晚到时不能清除新请求；已起播的声音由 active 跟踪。
+        if (this[key] === request) this[key] = null;
+      });
   }
 
   // 裁剪器使用同一个试听设备，只排期所选采样区间。
   previewSelection(buffer, offset, duration) {
     if (this.volume('library') === 0) return Promise.resolve(false);
     this.stopChannel('preview');
-    const generation = this.generation, request = this.previewRequest = ++this.sequence;
+    const generation = this.generation, request = this.previewRequest = { event: 'library' };
     return this.preparePlayback(() => generation === this.generation && this.previewRequest === request, () => buffer,
       (clip, device) => this.startBuffer(device, null, clip, 'library', device.ctx.currentTime, 'preview', 1, offset, duration));
   }
@@ -476,6 +499,7 @@ export class SoundEngine {
   // 静音、切换音效或退出时废弃全部异步请求和已排期节点。
   stop() {
     this.generation++;
+    this.noticeRequest = null;
     this.interaction = null;
     for (const channel of ['interaction', 'notice', 'preview']) this.stopChannel(channel);
   }

@@ -20,6 +20,8 @@ pub(super) struct State {
     pub host: Value,
     pub refresh: Value,
     pub reminders: bool,
+    pending_update: Option<String>,
+    last_update_shown: Option<[u32; 3]>,
     pub last_menu: Value,
     pub last_pet: Value,
     pub last_waits: Value,
@@ -40,6 +42,8 @@ impl State {
             host: json!({}),
             refresh: Value::Null,
             reminders,
+            pending_update: None,
+            last_update_shown: None,
             last_menu: Value::Null,
             last_pet: Value::Null,
             last_waits: json!([]),
@@ -157,6 +161,39 @@ impl State {
     pub fn quiet(&self) -> bool {
         settings::quiet(&self.prefs.settings, self.zone())
     }
+    fn update_reminders_enabled(&self) -> bool {
+        self.prefs.settings["startupUpdateReminder"] == true
+            && self.prefs.settings["updateNotifications"] == true
+            && self.prefs.appearance["speechEnabled"] != false
+    }
+    pub fn apply_update_preferences(&mut self) {
+        if !self.update_reminders_enabled() {
+            self.pending_update = None;
+        }
+    }
+    // Keep one pending version per process. A successful check reporting
+    // no newer release cancels a stale notice, even while the pet is hidden.
+    pub fn release_checked(&mut self, version: Option<&str>, automatic: bool) -> bool {
+        let next = version.filter(|v| {
+            (automatic || self.pending_update.as_deref() == Some(*v))
+                && self.update_reminders_enabled()
+                && remote::release_number(v) > self.last_update_shown
+        });
+        if next == self.pending_update.as_deref() {
+            return false;
+        }
+        self.pending_update = next.map(str::to_owned);
+        true
+    }
+    pub fn update_shown(&mut self, version: &str) -> bool {
+        // A late acknowledgement for an old bubble must not consume a newer one.
+        if self.pending_update.as_deref() != Some(version) {
+            return false;
+        }
+        self.last_update_shown = remote::release_number(version);
+        self.pending_update = None;
+        true
+    }
     pub fn select(&mut self) {
         let i = self
             .instances
@@ -252,6 +289,9 @@ impl State {
             "bubbleScale",
             "questionSound",
             "approvalSound",
+            "startupUpdateReminder",
+            "updateNotifications",
+            "updateSound",
             "pinnedBubble",
             "soundEnabled",
             "volume",
@@ -266,13 +306,19 @@ impl State {
         prefs["speechEnabled"] = a["speechEnabled"].clone();
         prefs["blink"] = s["blinkEnabled"].clone();
         prefs["followEyes"] = s["eyeTracking"].clone();
-        prefs["soundEnabled"] = json!(s["soundEnabled"] == true && !self.quiet());
+        let quiet = self.quiet();
+        prefs["soundEnabled"] = json!(s["soundEnabled"] == true && !quiet);
         let mut out = self.runtime();
         out["settings"] = prefs;
         out["appearance"] = json!({"scale":a["scale"],"snapEnabled":a["snapEnabled"],"speechEnabled":a["speechEnabled"]});
         out["todayTokens"] = self.log["today"]["homes"][&self.selected].clone();
         out["timezone"] = json!(self.zone().name());
-        out["quiet"] = json!(self.quiet());
+        out["quiet"] = json!(quiet);
+        // The minute tick and saved settings both republish this snapshot.
+        // Do not consume a deferred reminder until the pet actually shows it.
+        if !quiet && self.update_reminders_enabled() {
+            out["updateVersion"] = json!(self.pending_update);
+        }
         out["instance"]=self.instances.iter().find(|i|i["id"]==self.selected).map(|raw|{
             let i=self.enrich(raw);
             // tapExpression prioritizes the Codex week. Do not expose arbitrary bucket IDs.
@@ -336,6 +382,55 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quiet_hours_defer_only_the_latest_update_and_acknowledge_by_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
+        s.prefs.settings["quietStart"] = json!("00:00");
+        s.prefs.settings["quietEnd"] = json!("00:00");
+        assert!(s.release_checked(Some("1.10.6"), true));
+        assert!(s.release_checked(Some("1.10.7"), true));
+        assert!(s.pet()["updateVersion"].is_null());
+        assert_eq!(s.pet()["settings"]["soundEnabled"], false);
+        s.prefs.settings["quietEnd"] = json!("");
+        assert_eq!(s.pet()["updateVersion"], "1.10.7");
+        assert!(!s.update_shown("1.10.6"));
+        assert_eq!(s.pet()["updateVersion"], "1.10.7");
+        assert!(s.update_shown("1.10.7"));
+        assert!(!s.release_checked(Some("1.10.7"), true));
+        assert!(!s.release_checked(Some("1.10.6"), true));
+        assert!(s.pet()["updateVersion"].is_null());
+        assert!(s.release_checked(Some("1.10.10"), true));
+        assert_eq!(s.pet()["updateVersion"], "1.10.10");
+        assert!(s.release_checked(None, true));
+        assert!(s.pet()["updateVersion"].is_null());
+        let mut restart = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
+        assert!(restart.release_checked(Some("1.10.7"), true));
+    }
+
+    #[test]
+    fn update_preferences_separate_check_notification_and_audio() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
+        let release = Some("1.10.6");
+        assert!(!s.release_checked(release, false));
+        for key in ["startupUpdateReminder", "updateNotifications"] {
+            assert!(s.release_checked(release, true));
+            s.prefs.settings[key] = json!(false);
+            s.apply_update_preferences();
+            assert!(!s.release_checked(release, true));
+            s.prefs.settings[key] = json!(true);
+            assert!(s.pet()["updateVersion"].is_null());
+        }
+        s.prefs.settings["updateSound"] = json!(false);
+        assert!(s.release_checked(release, true));
+        assert_eq!(s.pet()["settings"]["updateSound"], false);
+        assert_eq!(s.pet()["updateVersion"], "1.10.6");
+        s.prefs.appearance["speechEnabled"] = json!(false);
+        s.apply_update_preferences();
+        assert!(s.pet()["updateVersion"].is_null());
+    }
 
     #[test]
     fn midnight_cannot_spend_the_new_budget_alert_before_reindexing() {
