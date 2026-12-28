@@ -1,8 +1,11 @@
 //! Native ledger. Existing revision-2 SQLite files stay usable by both backends.
 //! A single owner serializes writes, reports and SQLite online backups.
+mod conversation;
 mod logs;
 mod parser;
 mod report;
+
+pub use conversation::{Conversation, Usage};
 
 use chrono::{NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension};

@@ -4,6 +4,10 @@ use dragon_girl_rust::{accounts, ledger, settings, storage};
 mod api_usage;
 mod backend;
 mod bubble_input;
+mod codex_state;
+mod composer;
+mod composer_usage;
+mod composer_view;
 
 mod dashboard_fit;
 mod diagnostics;
@@ -91,6 +95,7 @@ struct Desktop {
     pet: HWND,
     bubble: Option<HWND>,
     waits: wait_view::Inbox,
+    composer: composer_view::Overlay,
     wave: Option<wave::Wave>,
     bubble_input: Option<bubble_input::BubbleInput>,
     bubble_idle: Option<Instant>,
@@ -122,6 +127,7 @@ struct Desktop {
 
 impl Desktop {
     fn apply_binding(&mut self, binding: &serde_json::Value) {
+        self.composer.enabled = binding["showComposerUsage"] == true && !self.service.fixture;
         self.follower
             .set_pinned(binding["pinned"].as_object().map(|_| &binding["pinned"]));
         let home = binding["home"]
@@ -325,6 +331,9 @@ impl Desktop {
             if let Some(host) = self.follower.take_snapshot() {
                 self.service.notify("host", host);
             }
+            if let Some(status) = self.composer.sync(self.follower.composer_target()) {
+                self.service.notify("composer-status", json!(status));
+            }
         }
         screen
     }
@@ -423,6 +432,7 @@ impl Desktop {
         // A desktop instance only needs host discovery for account hints
         // and foreground changes. Follow mode also tracks actual movement.
         let scan = self.prefs.follow
+            || self.composer.active()
             || self.wave.is_some()
             || Instant::now() >= self.next_desktop_scan
             || self.follower.foreground_changed();
@@ -549,6 +559,9 @@ fn ready(
 }
 
 fn main() {
+    if composer::run_sampler() {
+        return;
+    }
     if startup::headless() {
         return;
     }
@@ -677,6 +690,7 @@ fn main() {
                 pet,
                 bubble: None,
                 waits: Default::default(),
+                composer: Default::default(),
                 wave: None,
                 bubble_input: None,
                 bubble_idle: None,
@@ -722,6 +736,7 @@ fn main() {
         .expect("无法启动大肥龙 Rust")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                native::edit(|d| d.composer = Default::default());
                 if let Some(service) = app.try_state::<Arc<backend::Service>>() {
                     service.shutdown();
                 }

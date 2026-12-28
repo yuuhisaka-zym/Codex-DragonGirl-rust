@@ -7,7 +7,7 @@ const root = path.resolve(__dirname,'..');
 const web = path.join(root,'web');
 const config = JSON.parse(fs.readFileSync(path.join(root,'tauri.conf.json'),'utf8'));
 const defaults = require('../src/default-settings.json');
-const current = '1.10.5';
+const current = '1.10.7';
 const origin = 'http://tauri.localhost';
 const importedHome = '/example/imported-profile';
 const available = {status:'available', current, error:'',
@@ -195,6 +195,9 @@ async function run(browser) {
     await page.waitForSelector('#sound-rows .sound-row');
     await page.waitForFunction(() => document.querySelector('#audio-library-status').textContent.includes('10 段均可离线播放'));
     for (const row of ['bubble','statistics','instances','data','appearance']) await settings(row);
+    const composer = page.locator('#show-composer-usage');
+    assert.equal(await composer.isChecked(),false);
+    await composer.click();
     const slider = page.locator('#character-scale');
     const label = page.locator('#scale-label');
     await slider.press('End');
@@ -207,6 +210,12 @@ async function run(browser) {
     assert.equal(submitted.settings.dragonHairstyleId,'ponytail');
     assert.equal(submitted.settings.dragonOutfitId,'moonlit-gala');
     assert.equal(submitted.settings.mode,mode);
+    assert.equal(submitted.settings.showComposerUsage,true);
+    await page.evaluate(() => window.deliver('snapshot',{...window.sample,composerStatus:'paused'}));
+    await page.waitForSelector('#composer-status:visible');
+    assert.match(await page.locator('#composer-status').innerText(),/重新打开对话/);
+    await page.evaluate(() => window.deliver('snapshot',{...window.sample,composerStatus:'ready'}));
+    await page.waitForSelector('#composer-status',{state:'hidden'});
     assert.equal(submitted.settings.motion,!defaults.motion);
     assert.equal(submitted.appearance.scale,1.5);
     await pushScale(0.5);

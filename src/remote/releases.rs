@@ -184,6 +184,10 @@ mod tests {
         );
         assert_eq!(releases.history_next, 200 + HOUR);
         assert_eq!(releases.history[0]["tag"], "v2.0.0");
+        for (tag, status) in [("v1.10.7", "current"), ("v1.10.8", "available")] {
+            releases.checked(&Response::sample(&json!({"tag_name":tag})), 25);
+            assert_eq!(releases.state["status"], status);
+        }
         releases.checked(&Response::sample(&json!({"tag_name":"1.0.0"})), 30);
         assert_eq!(releases.state["status"], "current");
         assert_eq!(releases.page(), format!("{PAGE}/latest"));

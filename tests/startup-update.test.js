@@ -6,7 +6,7 @@ import { audioUrl, eventAudioId } from '../web/src/shared/audio-library.js';
 
 const area = { x: -1660, y: -849, width: 1920, height: 1080 };
 const settings = { pinnedBubble: true, speechEnabled: true, soundEnabled: true };
-const update = { updateVersion: '1.10.6', usage: null, settings };
+const update = { updateVersion: '1.10.8', usage: null, settings };
 
 // Run the real pet bridge, replacing only the canvas renderer and native windows.
 async function startPet(t, initial) {
@@ -48,6 +48,18 @@ async function startPet(t, initial) {
     click: model => channel.onmessage({ data: { ...model, action: 'advance' } }),
   };
 }
+
+test('取消保留原有任务提示音和气泡，但与正常完成使用不同的表情提示', async t => {
+  const {send, ready, bubbles} = await startPet(t, {settings});
+  const cues = [];
+  window.dragonGirl.onSound((event, cue) => cues.push([event, cue]));
+  ready();
+  send('pet-work-area', area);
+  send('notice', {event:'complete',dialogueKind:'cancelled',expression:'white-eyes'});
+  assert.ok(bubbles[0]?.text);
+  send('notice', {event:'complete',dialogueKind:'complete',expression:'happy'});
+  assert.deepEqual(cues, [['complete','cancelled'],['complete','complete']]);
+});
 
 test('启动更新等待角色和工作区就绪，只提醒一次，点击气泡打开上游', async t => {
   const { send, ready, bubbles, sounds, actions, click } = await startPet(t, update);
@@ -112,13 +124,13 @@ test('版本去重，免打扰和拖动结束后只补最新一条，关闭更�
   click(bubbles[0]);
   send('pet-state', update);
   send('pet-dragging', true);
-  send('pet-state', {...update, updateVersion:'1.10.7', quiet:true});
+  send('pet-state', {...update, updateVersion:'1.10.9', quiet:true});
   const latest = {...update, updateVersion:'1.11.0', settings:{...settings,updateSound:false}};
   send('pet-state', {...latest, quiet:true});
   send('pet-dragging', false);
-  assert.deepEqual(versions, ['1.10.6']);
+  assert.deepEqual(versions, ['1.10.8']);
   send('pet-state', latest);
-  assert.deepEqual(versions, ['1.10.6','1.11.0']);
+  assert.deepEqual(versions, ['1.10.8','1.11.0']);
   assert.equal(bubbles.length, 2);
   assert.deepEqual(sounds, ['/assets/chimes/update.wav']);
   send('notice', {text:'优先任务'});

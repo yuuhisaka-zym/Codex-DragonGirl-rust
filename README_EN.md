@@ -1,4 +1,4 @@
-# DragonGirl Rust (V1.0.2)
+# DragonGirl Rust (V1.0.3)
 
 [简体中文](README.md) · English
 
@@ -7,22 +7,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.2"><img alt="Release V1.0.2" src="https://img.shields.io/badge/Release-V1.0.2-8b72d9" /></a>
+  <a href="https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.3"><img alt="Release V1.0.3" src="https://img.shields.io/badge/Release-V1.0.3-8b72d9" /></a>
   <img alt="Windows 10 / 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-587bd8" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-b07053" />
 </p>
 
 DragonGirl sits in the corner of your Codex window. Click her to check your **remaining quota or task timer**. When Codex needs an answer or approval, a small envelope appears beside her. Click the tray icon to see today’s token usage.
 
-**[Download for Windows x64 (V1.0.2, 21.3 MiB)](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.2/DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe)** · [Latest release](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) · [Release history](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) · [Report an issue](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/issues)
+**[Download for Windows x64 (V1.0.3, 21.4 MiB)](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.3/DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe)** · [Latest release](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) · [Release history](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) · [Report an issue](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/issues)
 
 The app runs on **Windows 10 and 11 x64**. Its interface is in **Simplified Chinese**. This guide includes the labels you’ll see on screen.
 
-## What’s new in V1.0.2
+## What’s new in V1.0.3
 
-- **Read upstream release notes from the bubble.** DragonGirl checks for stable releases of the original Electron app. You can still get Rust installers from [this repository’s releases](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest).
-- **Choose your update sound.** Under **系统设置 → 声音** (Settings → Sound), preview the new wind chime, choose a different sound, adjust its volume, or keep just the bubble.
-- **Task alerts take priority.** The chime yields to task, question, and approval sounds. After quiet hours, DragonGirl shows only the newest pending release.
+- **Check usage beside the Codex input box.** Turn on **系统设置 → 外观 → 显示输入栏 Tokens** (Settings → Appearance → Show composer tokens) to see this turn’s token count and the conversation’s cache hit rate. This option is off by default. DragonGirl samples the foreground Codex window locally to locate the input box. It never saves or uploads those images. If repeated capture failures pause the counter, reopen the conversation to retry.
+- **Stopping a task keeps the dazed expression and bubble.** Only a normally completed task triggers the glow. The completion bubble keeps compact numbers such as 128.7M on one line.
+- **One reminder per request.** DragonGirl recognizes questions and approval requests from the Microsoft Store edition of Codex and filters out duplicates across log files. The first alert now plays even when the sound takes a while to load.
 
 ## What she can do
 
@@ -42,7 +42,7 @@ The app runs on **Windows 10 and 11 x64**. Its interface is in **Simplified Chin
 
 **Upgrading?** If you’re switching from a portable build with automatic startup enabled, select **手动启动** (Manual) and save in the old copy. Quit DragonGirl from the tray before installing.
 
-Download [DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.2/DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe). The installer is unsigned. You don’t need Rust or Node.js.
+Download [DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.3/DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe). The installer is unsigned. You don’t need Rust or Node.js.
 
 <details>
 <summary>Verify the installer’s SHA-256 hash</summary>
@@ -50,11 +50,11 @@ Download [DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe](https://github.com/yuuh
 Run this command in PowerShell from the download folder and compare the result with the SHA-256 value below.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe'
 ```
 
 ```text
-8502DDCF8DC8F8261AB2B7F0FF3847B309150DA303DF6FC15CEFB99B2631030A
+5ED0C52A803C9106075E567AA2C225FE4B6759EFE2BB693A276AA9CC817FC1D1
 ```
 
 </details>
@@ -113,13 +113,13 @@ The installed and portable Rust builds share settings and the SQLite ledger in `
 
 DragonGirl checks quotas through the local Codex CLI. Usage totals come from local logs, so missing history can cause them to differ from your provider’s bill. To try the app with temporary sample data, run `Offline-Demo.cmd` from the program folder.
 
-DragonGirl checks the latest stable [upstream release](https://github.com/InhamiRei/Codex-DragonGirl/releases) at startup and every six hours after a successful check. It compares that release with the bundled baseline **1.10.5** and notifies you at most once per newer version per session. Failed checks retry automatically. Click the bubble to read cached release notes. DragonGirl never downloads or installs updates automatically.
+DragonGirl checks the latest stable [upstream release](https://github.com/InhamiRei/Codex-DragonGirl/releases) at startup and every six hours after a successful check. It compares that release with the bundled baseline **1.10.7** and notifies you at most once per newer version per session. Failed checks retry automatically. Click the bubble to read cached release notes. DragonGirl never downloads or installs updates automatically.
 
 Under **系统设置 → 外观** (Settings → Appearance), **自动检查原版更新** controls automatic checks. **声音** (Sound) lets you mute or customize the update cue. **通知与免打扰** (Notifications and quiet hours) includes a separate switch for update reminders. Manual checks remain available from the right-click menu. For new Rust installers, visit [DragonGirl Rust releases](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases).
 
 ## Development
 
-Find the source on [`main`](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/main) or use the [`v1.0.2` tag](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.2) for this release. See the [development guide](docs/Development.md) (Chinese) for build instructions, packaging, and tests.
+Find the source on [`main`](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/main) or use the [`v1.0.3` tag](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.3) for this release. See the [development guide](docs/Development.md) (Chinese) for build instructions, packaging, and tests.
 
 ## Credits
 

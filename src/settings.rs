@@ -621,6 +621,7 @@ mod tests {
         let dir = temp.path();
         let mut prefs = Preferences::load(dir).unwrap();
         assert_eq!(prefs.settings["bubbleScale"], "auto");
+        assert_eq!(prefs.settings["showComposerUsage"], false);
         assert_eq!(prefs.settings["questionSound"], false);
         assert_eq!(prefs.settings["approvalSound"], false);
         prefs
@@ -631,12 +632,14 @@ mod tests {
             draft["bubbleScale"] = json!(scale.to_string());
             draft["questionSound"] = json!(index == 0);
             draft["approvalSound"] = json!(index == 1);
+            draft["showComposerUsage"] = json!(index == 2);
             prefs.change(dir, "settings", &draft, true).unwrap();
             prefs = Preferences::load(dir).unwrap();
             assert_eq!(prefs.settings["bubbleScale"].as_f64(), Some(scale));
             assert_eq!(prefs.appearance["scale"], 0.5);
             assert_eq!(prefs.settings["questionSound"], index == 0);
             assert_eq!(prefs.settings["approvalSound"], index == 1);
+            assert_eq!(prefs.settings["showComposerUsage"], index == 2);
         }
         for invalid in [json!("auto"), json!(0.5), json!("2"), json!(true)] {
             let input = json!({"bubbleScale":invalid,"questionSound":"yes","approvalSound":1});

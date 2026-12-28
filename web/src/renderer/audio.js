@@ -76,6 +76,11 @@ export class SoundEngine {
       for (const id of this.buffers.keys()) if (isCustomAudioId(id)) this.buffers.delete(id);
       return Promise.resolve(false);
     }
+    // 解码未完成时关闭单项提醒，即使随后重新开启也不能补播旧请求。
+    const pending = this.noticeRequest?.event;
+    if (pending && (this.volume(pending) === 0 ||
+        (pending === 'question' && settings.questionSound === false) ||
+        (pending === 'approval' && settings.approvalSound === false))) this.noticeRequest = null;
     // 只取消自动风铃，避免关掉更新音时打断任务提醒或用户主动试听。
     if (!this.canPlayUpdate()) {
       if (this.noticeRequest?.event === 'update') this.noticeRequest = null;
@@ -334,7 +339,7 @@ export class SoundEngine {
     }
   }
 
-  // 冷加载的内置交互和提醒仍有时间限制；用户选择的长片段在加载完成后可正常播放。
+  // 仅按压、松开和自动更新音使用短时限，任务提醒按解码超时和请求有效性判断。
   readyBuffer(id, requestedAt, valid, start) {
     if (!id) return Promise.resolve(false);
     return this.preparePlayback(valid, (device) => this.buffers.get(id) ?? this.load(id, device).then((buffer) =>
@@ -410,7 +415,7 @@ export class SoundEngine {
     if (update && (!this.canPlayUpdate() || this.noticeRequest ||
         [...this.active].some(voice => voice.channel === 'notice'))) return Promise.resolve(false);
     this.stopChannel(channel);
-    const generation = this.generation, requestedAt = preview ? null : this.now();
+    const generation = this.generation, requestedAt = update ? this.now() : null;
     const key = channel + 'Request', request = this[key] = { event };
     return this.readyBuffer(id, requestedAt,
       () => generation === this.generation && this[key] === request &&

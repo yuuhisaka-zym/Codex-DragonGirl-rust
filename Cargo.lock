@@ -657,7 +657,7 @@ dependencies = [
 
 [[package]]
 name = "dragon-girl-rust"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "chrono",
  "chrono-tz",

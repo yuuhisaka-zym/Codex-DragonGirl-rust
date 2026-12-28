@@ -760,6 +760,10 @@ function receive(next, refreshInstances = false) {
     || next.instances.some((item, i) => item.id !== state.instances[i].id || item.name !== state.instances[i].name));
   const systemChanged = next.systemZone && next.systemZone !== state.systemZone;
   state = { ...state, ...next };
+  const composerStatus = $('#composer-status');
+  const status = state.settings?.showComposerUsage && state.composerStatus;
+  composerStatus.hidden = !['paused', 'unavailable', 'waiting-space', 'waiting-data'].includes(status);
+  composerStatus.textContent = composerStatus.hidden ? '' : t('ui.composer-status-' + status);
   if (systemChanged) updateSystemZone();
   if (draft && (refreshInstances || instancesChanged)) renderInstanceSettings();
   renderMonitorStatus();

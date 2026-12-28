@@ -449,6 +449,11 @@ impl Service {
                 self.drain_remote(&mut r);
                 Ok(Value::Null)
             }
+            "composer-status" if !self.fixture => {
+                self.state().composer_status = p;
+                self.publish();
+                Ok(Value::Null)
+            }
             "host" if !self.fixture => {
                 let prefs = {
                     let mut s = self.state();

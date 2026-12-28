@@ -592,9 +592,11 @@ async function start() {
   displayPortrait(picture, model, request);
   applyLayout(model);
   stage.dataset.gesture = 'idle';
-  bridge.onSound((event) => {
-    stage.dataset.cue = event;
-    setTimeout(() => delete stage.dataset.cue, 900);
+  let cueTimer;
+  bridge.onSound((event, cue = event) => {
+    clearTimeout(cueTimer);
+    stage.dataset.cue = cue;
+    cueTimer = setTimeout(() => delete stage.dataset.cue, 900);
     void sound.play(event);
   });
   bridge.onExpression(showExpression);

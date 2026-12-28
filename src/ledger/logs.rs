@@ -377,6 +377,19 @@ pub(super) fn scan_file(
     cutoff: i64,
     history: &mut History,
 ) -> Scan<Observation> {
+    scan_file_while(db, path, home, cutoff, history, || true)
+}
+
+// The composer can leave a large conversation while we stream its history.
+// Aborting the savepoint discards partial results and the associated offset.
+pub(super) fn scan_file_while(
+    db: &mut Transaction<'_>,
+    path: &Path,
+    home: &str,
+    cutoff: i64,
+    history: &mut History,
+    mut active: impl FnMut() -> bool,
+) -> Scan<Observation> {
     let mut file = open_log(path)?;
     let meta = file.metadata()?;
     if reparse(&meta) || !meta.is_file() {
@@ -493,6 +506,9 @@ pub(super) fn scan_file(
         file.seek(SeekFrom::Start(offset))?;
         let input = (&mut file).take(size - offset);
         let consume = |line: &[u8]| -> Scan<()> {
+            if !active() {
+                return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+            }
             if let Some(row) = state.parse(line, home) {
                 changed |= store(db, name, row)?;
             }

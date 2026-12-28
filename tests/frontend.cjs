@@ -351,9 +351,26 @@ async function test(browser,deviceScaleFactor) {
   assert.equal((await delivered()).kind,'prayer');
   await pet.evaluate(() => deliver('pet-state',fixture));
   assert.equal(await delivered(),null);
-  await pet.evaluate(() => deliver('notice',{event:'complete',expression:'happy',turnUsage:{input:120,output:30,cached:10}}));
+  // A stop shares the completion sound but must interrupt an active completion glow.
+  // Read the computed animation in the same tick, before either cue can expire.
+  const showCue = payload => pet.evaluate(payload => {
+    deliver('notice',payload);
+    const animations = document.querySelector('#character').getAnimations();
+    return [document.querySelector('#stage').dataset.cue,animations.some(a=>a.animationName==='complete-glow')];
+  },payload);
+  const finished = {event:'complete',dialogueKind:'complete',expression:'happy',
+    turnUsage:{input:128734012,output:984567,cached:128734012}};
+  assert.deepEqual(await showCue(finished),['complete',true]);
+  assert.deepEqual(await showCue({event:'complete',dialogueKind:'cancelled',expression:'white-eyes'}),['cancelled',false]);
+  await pet.waitForFunction(() => !document.querySelector('#dragon-expression').hidden,null,{timeout:3000});
+  const stopped = await delivered();
+  assert.equal(stopped.kind,'notice');
+  assert.ok(stopped.text && !stopped.completion);
+  assert.deepEqual(await showCue(finished),['complete',true]);
+  await pet.waitForFunction(() => document.querySelector('#dragon-expression').hidden,null,{timeout:3000});
   const completion=await delivered();
-  assert.equal(completion.completion.metrics.length,3);
+  const compactValues = ['128.7M','984.6K','100%'];
+  assert.deepEqual(completion.completion.metrics.map(metric=>metric.value),compactValues);
   await pet.evaluate(() => deliver('meal',{expression:'omurice',text:'干饭时间到！'}));
   assert.equal((await delivered()).text,'干饭时间到！');
   await pet.waitForFunction(() => !document.querySelector('#dragon-expression').hidden);
@@ -390,13 +407,23 @@ async function test(browser,deviceScaleFactor) {
   const bubble = await windowFor('bubble.html');
   await bubble.setViewportSize({width:242,height:204});
   await bubble.waitForFunction(() => events.some(e=>e.name==='bubble_ready'));
-  for (const data of [usage,speech,prayer,completion]) {
+  for (const data of [usage,speech,prayer,stopped,completion]) {
     await bubble.evaluate(model=>deliver('bubble',model),data);
     await bubble.waitForFunction(k=>document.body.dataset.ready==='true' && document.body.dataset.kind===k,data.kind);
     if (data===usage) assert.ok((await bubble.locator('#message').textContent()).includes('92'));
     if (data===speech) await bubble.waitForFunction(() => document.querySelector('#message').textContent.length>1);
     if (data===prayer) await bubble.waitForFunction(() => document.querySelector('#message').textContent.length>0);
+    if (data===stopped) assert.equal(await bubble.locator('#message').textContent(),stopped.text.replace(/[。！？.!?]$/,''));
   }
+  assert.deepEqual(await bubble.locator('.completion-value').allTextContents(),compactValues);
+  // A range exposes individual text lines even if the grid item itself stays the same size.
+  const wrapped = await bubble.locator('.completion-label,.completion-value').evaluateAll(nodes=>nodes.filter(node=>{
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = [...range.getClientRects()].filter(r=>r.width);
+    return !lines.length || Math.max(...lines.map(r=>r.top)) >= Math.min(...lines.map(r=>r.bottom));
+  }).map(node=>node.textContent));
+  assert.deepEqual(wrapped,[]);
   const {bubbleOutline, BUBBLE_SIZE} = await import('../web/src/shared/geometry.js');
   for (const model of [scaledModels[0],...corners,...scaledModels.slice(1)]) {
     const {width,height} = model.bounds;

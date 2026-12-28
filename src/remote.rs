@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-pub const UPSTREAM: &str = "1.10.5";
+pub const UPSTREAM: &str = "1.10.7";
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 fn now() -> i64 {

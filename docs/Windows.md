@@ -1,4 +1,4 @@
-# 大肥龙 Rust V1.0.2 · Windows 使用指南
+# 大肥龙 Rust V1.0.3 · Windows 使用指南
 
 适用于 **Windows 10 / 11 x64**。Rust 主程序直接处理额度、账本、任务及提醒，运行无需 Node.js 或 Electron。查询账户额度时会短暂调用本机的 Codex CLI。
 
@@ -8,17 +8,17 @@
 
 如果已有 Rust 版，请先看[从旧版 Rust 升级](#从旧版-rust-升级)。如果要沿用 Electron 原版的设置和账本，请在安装完成页取消勾选「打开大肥龙和管理页」，先[复制原版数据](#从-electron-原版复制数据)，再启动龙娘。
 
-- 使用**安装版**时，双击 [DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.2/DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe)，按提示为当前 Windows 用户安装。程序目录为 `%LOCALAPPDATA%\Programs\DragonGirl-Rust`。如果电脑缺少 Microsoft Edge WebView2 Runtime，安装程序会使用微软官方引导程序联网补装，请在此期间保持网络连接。
+- 使用**安装版**时，双击 [DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.3/DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe)，按提示为当前 Windows 用户安装。程序目录为 `%LOCALAPPDATA%\Programs\DragonGirl-Rust`。如果电脑缺少 Microsoft Edge WebView2 Runtime，安装程序会使用微软官方引导程序联网补装，请在此期间保持网络连接。
 - 使用**自行构建的便携版**时，将 ZIP 完整解压到独立文件夹，保留其中的辅助程序和说明。请勿覆盖 Electron 原版目录。便携版需要本机已有 WebView2 Runtime。目录名包含 Rust 版本和打包时间，同一版本有多次构建时可按末尾的日期和时间区分。
 
 打开程序目录，双击 `DragonGirl-Rust.exe` 启动。安装版和便携版共用当前用户的数据目录 `%LOCALAPPDATA%\io.github.yuuhisaka-zym.dragongirl-rust`。切换版本时请先退出正在运行的挂件。
 
 ### 校验安装包
 
-V1.0.2 安装包未做代码签名。可在下载目录打开 PowerShell 运行以下命令，将结果与 [V1.0.2 发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.2) 的 SHA-256 逐位核对。校验值不同请勿运行。
+V1.0.3 安装包未做代码签名。可在下载目录打开 PowerShell 运行以下命令，将结果与 [V1.0.3 发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.3) 的 SHA-256 逐位核对。校验值不同请勿运行。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.2-x64-20261227.exe'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe'
 ```
 
 ## 从旧版 Rust 升级
@@ -45,6 +45,20 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.2-x64-
 - 管理页使用本机 Codex 登录状态和日志。首次创建账本可能需要一段时间。访问公告来源、版本或额度服务需要网络。
 - Rust 版不会写入 Electron 原版的账本和偏好。两版同时跟随时可能叠在一起，也可能同时查询额度和发出提醒。
 
+## 输入栏 Tokens
+
+在「系统设置 → 外观」开启「显示输入栏 Tokens」，点击「保存设置」，再回到 Codex 的本地对话。此项默认关闭。
+
+输入栏旁会显示类似「本轮 15.7K · 缓存 81.5%」的计数。「本轮」来自当前这轮已记录的 Token 用量。「缓存」是整段对话中命中缓存的输入 Token 占全部输入 Token 的比例。尚无数据时相应位置会显示「—」。
+
+龙娘从本机 Codex 日志计算用量。为定位输入栏，程序只在本机对前台 Codex 窗口取样，分析窗口下方的布局，不保存或上传画面。采集在独立进程中进行，以减少在 Windows 10 和较早版本的 Windows 11 上切换虚拟桌面时的卡顿。
+
+如果看不到计数，请先确认 Codex 窗口在前台，当前打开的是本地对话。也可以回到「显示输入栏 Tokens」查看状态提示。
+
+- **输入栏空间不足**时，拉宽 Codex 窗口。
+- **连续采集失败**后，龙娘会暂停采集。切到其他对话再回来即可重试。
+- **无法启动输入栏读取进程**时，关闭此选项并保存，再重新开启并保存。
+
 ## 选择启动方式
 
 打开「系统设置 → 外观」，在「界面主题」下方找到「启动方式」，选择后点「保存设置」。Rust 版和 Electron 原版各自管理启动项，两边同时开启可能出现两只龙娘。
@@ -59,7 +73,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.2-x64-
 
 ## 上游更新提醒
 
-龙娘默认在启动时检查[原项目](https://github.com/InhamiRei/Codex-DragonGirl/releases)的最新正式版，与内置基线 `1.10.5` 比较。检查成功后每 6 小时复查，打开管理页时如果距上次成功检查超过 15 分钟也会复查。普通网络故障约 5 分钟后重试，遇到 GitHub 限流会延长等待时间。
+龙娘默认在启动时检查[原项目](https://github.com/InhamiRei/Codex-DragonGirl/releases)的最新正式版，与内置基线 `1.10.7` 比较。检查成功后每 6 小时复查，打开管理页时如果距上次成功检查超过 15 分钟也会复查。普通网络故障约 5 分钟后重试，遇到 GitHub 限流会延长等待时间。
 
 发现新版后会弹出「叮~叮！有新版本哟！」。点击气泡直接阅读已获取的版本说明。同一次启动中，同一版本最多提醒一次，更高版本可以再次提醒。免打扰结束后只补报最新一版。有其他气泡或祈祷动画时会等它结束。有任务音或等待提示音正在播放时，更新只显示气泡。
 
@@ -74,7 +88,8 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.2-x64-
 ## 气泡与提醒
 
 - 「系统设置 → 气泡 → 气泡大小」默认跟随龙娘。选 100%、125% 或 150% 后，气泡按标准大小缩放，改变龙娘大小时文字也会保持选定的比例。
-- Codex 桌面端发出提问或批准通知时，龙娘旁会出现星星信封。若当前窗口没有弹出桌面通知，龙娘也会识别本机主对话里已受理的异步提问。同一个提问只提醒一次。自动放行的命令不会算作待批准。
+- 正常完成任务时龙娘会发光，完成气泡中的数值和 K、M 等缩写保持同一行。手动停止任务时，龙娘会显示「呆住」表情和取消气泡，不再闪白光。取消仍沿用「任务完成」音效。
+- Codex 桌面端发出提问或批准通知时，龙娘旁会出现星星信封。龙娘会读取普通版和微软商店版 Codex 的通知日志。同一条请求出现在两处也只提醒一次。若当前窗口没有弹出桌面通知，龙娘也会识别本机主对话里已受理的异步提问。自动放行的命令不会算作待批准。
 - 点开信封可查看对话名、等待时间和多开时的实例名。多个实例共用一个信封。未命名的会话只显示「未命名对话」，不会摘取消息正文。
 - 关闭列表会保留计数。单独移除一条只清除本机提醒，回答和批准仍需回到 Codex 操作。待办仅保存在内存中，重启后不会恢复旧列表。
 - 「系统设置 → 声音」可分别开启「等待回答提示音」和「等待批准提示音」，两项默认关闭。

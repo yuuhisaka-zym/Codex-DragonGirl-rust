@@ -275,7 +275,7 @@ impl Summary {
 
 // Use global matching, even for filtered exports. A canonical row or matching
 // request supersedes its cumulative delta at the source before filter grouping.
-const QUERY: &str = r#"
+pub(super) const QUERY: &str = r#"
 SELECT e.key,e.home,e.account,e.thread,e.parent,e.turn,e.time,e.model,e.tier,e.project,e.source,e.kind,
  e.input_tokens,e.cached_input_tokens,e.cache_write_input_tokens,e.output_tokens,e.reasoning_output_tokens,e.total_tokens
  FROM events e WHERE NOT (e.kind='delta' AND (

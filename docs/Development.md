@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [安装、使用及数据迁移](Windows.md)
 
-源码和打包脚本均在 `main`。要查看与 V1.0.2 安装包对应的版本，请检出 [v1.0.2](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.2)。下文命令均在工程根目录运行。
+源码和打包脚本均在 `main`。要查看与 V1.0.3 安装包对应的版本，请检出 [v1.0.3](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/tree/v1.0.3)。下文命令均在工程根目录运行。
 
 ## 快速开始
 
@@ -15,7 +15,7 @@ cargo build --locked --release --bin dragon-girl-rust
 
 ## 制作 Windows 安装包
 
-在 PowerShell 7 中运行以下脚本，生成 `dist/DragonGirl-Rust-Setup-V1.0.2-x64-YYYYMMDD.exe`。首次构建会下载并校验 NSIS 3.13 和微软签名的 WebView2 引导程序，缓存位于 `target/installer-tools`。可用 `-ToolsDir` 指定已有工具缓存，或用 `-Proxy` 指定下载代理。
+在 PowerShell 7 中运行以下脚本，生成 `dist/DragonGirl-Rust-Setup-V1.0.3-x64-YYYYMMDD.exe`。首次构建会下载并校验 NSIS 3.13 和微软签名的 WebView2 引导程序，缓存位于 `target/installer-tools`。可用 `-ToolsDir` 指定已有工具缓存，或用 `-Proxy` 指定下载代理。
 
 ```powershell
 .\scripts\Build-Installer.ps1
@@ -39,8 +39,11 @@ $zip = Get-ChildItem dist -File -Filter '*.zip' | Sort-Object LastWriteTime -Des
 
 - `src/backend.rs` 直接处理管理页与桌宠请求。`src/accounts`、`src/ledger`、`src/tasks.rs`、`src/api_usage`、`src/remote` 和 `src/settings.rs` 实现原生逻辑。后台线程分别处理账号、账本、API 来源和日志。账号读取按需短暂启动本机原生 Codex CLI。
 - `src/*.rs` 管理 Win32 窗口、贴边跟随、透明命中、文件选择、凭据保护和按窗口区分的命令权限。悬浮窗不激活，管理页可正常获得焦点。气泡按需创建，隐藏闲置 30 秒后释放。
+- `showComposerUsage` 默认关闭。开启时，`src/composer_usage.rs` 只读解析当前本地对话，`src/ledger/conversation.rs` 在内存中计算本轮用量和对话缓存命中率。用量来自日志。窗口取样只用于定位输入栏。
+- `src/composer.rs` 在后台管理采集和重试。`src/composer/sampler.rs` 通过同一 EXE 的独立子进程调用 `PrintWindow`，在本机分析前台 Codex 窗口底部的布局。管道只返回窗口尺寸和定位结果，画面不落盘、不上传。连续失败后暂停，重新打开对话可重试。
+- `src/desktop_waits.rs` 合并普通版和微软商店版 Codex 的通知日志，按请求去重。中断和正常完成沿用同一音效事件 `complete`。前端按 `dialogueKind` 区分视觉反馈，`cancelled` 播放「呆住」表情，只有 `complete` 触发完成亮光。
 - `web/` 存放随程序嵌入的 WebView2 页面、脚本和素材。打包脚本读取 `web/src/shared/audio-library.js`，校验原有九段音效的来源与哈希，并单独校验第十段音效 `web/assets/chimes/update.wav` 的 SHA-256。更新提醒默认使用这段风铃。随包的 `ASSETS.md` 会列出它的来源、CC0 1.0 声明和剪辑说明。
-- `startupUpdateReminder`、`updateNotifications` 和 `updateSound` 分别控制原版自动检查、提醒和音效，默认开启。只比较 `InhamiRei/Codex-DragonGirl` 的正式版和基线 `1.10.5`。会话内按版本去重，免打扰时只保留最新结果。集成测试通过离线版本数据验证补报、点击打开缓存说明和同版本去重。更新音效为第十个可选音效，事件键为 `update`。
+- `startupUpdateReminder`、`updateNotifications` 和 `updateSound` 分别控制原版自动检查、提醒和音效，默认开启。只比较 `InhamiRei/Codex-DragonGirl` 的正式版和基线 `1.10.7`。会话内按版本去重，免打扰时只保留最新结果。集成测试通过离线版本数据验证补报、点击打开缓存说明和同版本去重。更新音效为第十个可选音效，事件键为 `update`。
 
 以下可选工具使用 Node.js 读取单独的上游源码目录，检查原版接口及界面资源。仓库不再保存原版后端副本。接口清单基于 1.10.4，当前界面含后续移植和 Rust 版专用设置。对照新版上游时会有差异，请逐项核对，直接重新生成会覆盖本地界面改动。
 
@@ -89,6 +92,8 @@ node tests/tap-cycle.cjs
 node tests/prayer-wave.cjs
 node tests/frame-pacing.cjs
 ```
+
+`node tests/frontend.cjs` 在 100%、125%、150%、200% 四档缩放下检查正常完成、手动停止、再次完成时的表情和亮光，并测量气泡内数值与中文标签的实际换行情况。`node --test tests/update-audio.test.js` 可单独检查慢解码、播放优先级和静音。
 
 `node tests/draw-animation.cjs ../Codex-DragonGirl` 和 `node tests/render-efficiency.cjs ../Codex-DragonGirl` 还需要单独的上游渲染模块，用于逐像素对照。
 

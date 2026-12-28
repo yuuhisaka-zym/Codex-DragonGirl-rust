@@ -52,6 +52,8 @@ for (const path of modules) {
   // The Win32 input surface has already hit-tested the opaque pixels. Route its
   // down/up edges through the original spring and audio lifecycle, without DOM capture.
   if (path === 'src/renderer/character.js') {
+    code = replace(code, '  bridge.onSound((event) => {\n    stage.dataset.cue = event;\n    setTimeout(() => delete stage.dataset.cue, 900);',
+      '  let cueTimer;\n  bridge.onSound((event, cue = event) => {\n    clearTimeout(cueTimer);\n    stage.dataset.cue = cue;\n    cueTimer = setTimeout(() => delete stage.dataset.cue, 900);');
     // The Win32 input region already owns hit testing. Its scaled mask is
     // prepared in pet.js, so skip the second native-resolution readback.
     code = replace(code, 'const bridge = window.dragonGirl;', `const bridge = window.dragonGirl;

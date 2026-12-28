@@ -20,6 +20,7 @@ pub(super) struct State {
     pub host: Value,
     pub refresh: Value,
     pub reminders: bool,
+    pub composer_status: Value,
     pending_update: Option<String>,
     last_update_shown: Option<[u32; 3]>,
     pub last_menu: Value,
@@ -42,6 +43,7 @@ impl State {
             host: json!({}),
             refresh: Value::Null,
             reminders,
+            composer_status: json!("disabled"),
             pending_update: None,
             last_update_shown: None,
             last_menu: Value::Null,
@@ -231,7 +233,7 @@ impl State {
         "refreshState":self.refresh,"indexError":self.index_error,"nativeError":null,"screenPermission":null,
         "projects":self.log["projects"],"summary":self.log["summary"],"today":self.log["today"],
         "appearance":self.prefs.appearance,"appVersion":remote::UPSTREAM,"shellVersion":env!("CARGO_PKG_VERSION"),
-        "dashboardVisible":true,"resetReminders":self.reminders})
+        "dashboardVisible":true,"resetReminders":self.reminders,"composerStatus":self.composer_status})
     }
     pub(super) fn tick_tasks(&mut self, silent: bool) -> bool {
         self.tasks.tick(silent, &self.selected)
@@ -265,7 +267,7 @@ impl State {
         let pinned = item
             .filter(|_| !home.is_empty() && settings["selectedHome"] == home)
             .map(|i| json!({"pids":i["pids"]}));
-        json!({"home":home,"offset":position,"pinned":pinned})
+        json!({"home":home,"offset":position,"pinned":pinned,"showComposerUsage":settings["showComposerUsage"]==true})
     }
     pub fn pet(&self) -> Value {
         let s = &self.prefs.settings;
@@ -389,31 +391,31 @@ mod tests {
         let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
         s.prefs.settings["quietStart"] = json!("00:00");
         s.prefs.settings["quietEnd"] = json!("00:00");
-        assert!(s.release_checked(Some("1.10.6"), true));
-        assert!(s.release_checked(Some("1.10.7"), true));
+        assert!(s.release_checked(Some("1.10.8"), true));
+        assert!(s.release_checked(Some("1.10.9"), true));
         assert!(s.pet()["updateVersion"].is_null());
         assert_eq!(s.pet()["settings"]["soundEnabled"], false);
         s.prefs.settings["quietEnd"] = json!("");
-        assert_eq!(s.pet()["updateVersion"], "1.10.7");
-        assert!(!s.update_shown("1.10.6"));
-        assert_eq!(s.pet()["updateVersion"], "1.10.7");
-        assert!(s.update_shown("1.10.7"));
-        assert!(!s.release_checked(Some("1.10.7"), true));
-        assert!(!s.release_checked(Some("1.10.6"), true));
+        assert_eq!(s.pet()["updateVersion"], "1.10.9");
+        assert!(!s.update_shown("1.10.8"));
+        assert_eq!(s.pet()["updateVersion"], "1.10.9");
+        assert!(s.update_shown("1.10.9"));
+        assert!(!s.release_checked(Some("1.10.9"), true));
+        assert!(!s.release_checked(Some("1.10.8"), true));
         assert!(s.pet()["updateVersion"].is_null());
         assert!(s.release_checked(Some("1.10.10"), true));
         assert_eq!(s.pet()["updateVersion"], "1.10.10");
         assert!(s.release_checked(None, true));
         assert!(s.pet()["updateVersion"].is_null());
         let mut restart = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
-        assert!(restart.release_checked(Some("1.10.7"), true));
+        assert!(restart.release_checked(Some("1.10.9"), true));
     }
 
     #[test]
     fn update_preferences_separate_check_notification_and_audio() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
-        let release = Some("1.10.6");
+        let release = Some("1.10.8");
         assert!(!s.release_checked(release, false));
         for key in ["startupUpdateReminder", "updateNotifications"] {
             assert!(s.release_checked(release, true));
@@ -426,7 +428,7 @@ mod tests {
         s.prefs.settings["updateSound"] = json!(false);
         assert!(s.release_checked(release, true));
         assert_eq!(s.pet()["settings"]["updateSound"], false);
-        assert_eq!(s.pet()["updateVersion"], "1.10.6");
+        assert_eq!(s.pet()["updateVersion"], "1.10.8");
         s.prefs.appearance["speechEnabled"] = json!(false);
         s.apply_update_preferences();
         assert!(s.pet()["updateVersion"].is_null());

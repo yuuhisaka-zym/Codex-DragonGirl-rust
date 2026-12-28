@@ -13,7 +13,7 @@ const subscribe = name => cb => {
   listeners.set(name, cb);
   return () => listeners.delete(name);
 };
-const publish = (name, value) => listeners.get(name)?.(value);
+const publish = (name, ...args) => listeners.get(name)?.(...args);
 const noop = () => {};
 const counts = new Map([['chat', nextChatIndex()]]);
 const channel = new BroadcastChannel('dragon-pet-bubble');
@@ -276,7 +276,8 @@ function notify(message,kind='notice') {
   if (!message || !visible || dragging) return false;
   if (message.event && message.event !== 'reset' &&
       (message.event !== 'update' || (settings().updateSound !== false && settings().soundEnabled)))
-    publish('sound',message.event);
+    // A stopped task keeps the completion sound but has its own visual cue.
+    publish('sound',message.event,message.dialogueKind);
   if (praying || waveId !== null) return false;
   const content = message.turnUsage ? completionBubble(message.turnUsage)
     : message.dialogueKind ? say(message.dialogueKind) : message.text;

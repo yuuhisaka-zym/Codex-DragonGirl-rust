@@ -429,6 +429,17 @@
                   </div>
                   <div class="setting-row">
                     <div class="setting-copy">
+                      <label for="show-composer-usage" data-i18n="ui.show-composer-usage"></label>
+                      <p id="composer-usage-hint" data-i18n="ui.composer-usage-description"></p>
+                      <p id="composer-status" role="status" hidden></p>
+                    </div>
+                    <div class="setting-control">
+                      <input id="show-composer-usage" name="showComposerUsage" type="checkbox"
+                        class="switch" role="switch" aria-describedby="composer-usage-hint composer-status" />
+                    </div>
+                  </div>
+                  <div class="setting-row">
+                    <div class="setting-copy">
                       <label for="character-scale" data-i18n="ui.companion-size"></label>
                       <p data-i18n="ui.resize-the-companion-and-keep-the-bubble"></p>
                     </div>

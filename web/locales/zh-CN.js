@@ -273,6 +273,12 @@ export default {
     "ui.choose-which-instance-the-main-companion-displays": "决定主龙娘展示哪个实例的数据。",
     "ui.follow-the-active-instance": "自动跟随前台实例",
     "ui.startup-update-reminder": "自动检查原版更新",
+    "ui.show-composer-usage": "显示输入栏 Tokens",
+    "ui.composer-usage-description": "在 Codex 输入栏显示本轮用量与当前对话的缓存命中率。仅在本机识别前台 Codex 窗口的位置，图像不保存、不上传。",
+    "ui.composer-status-paused": "连续多次无法读取输入栏，已暂停。重新打开对话即可重试。",
+    "ui.composer-status-unavailable": "无法启动输入栏读取进程，请重新开启此选项。",
+    "ui.composer-status-waiting-space": "输入栏空间不足，拉宽 Codex 窗口后重试。",
+    "ui.composer-status-waiting-data": "正在等待当前对话的用量数据。",
     "ui.startup-update-hint": "启动时检查原版的最新正式版本，运行期间定时检查。恢复运行或重新联网后，会补报错过的更新。",
     "ui.companion-per-instance": "多实例角色",
     "ui.show-a-companion-for-each-running-instance": "为每个运行实例显示一只龙娘。",
@@ -854,6 +860,15 @@ export default {
     "ui.tokens": "Tokens"
   },
   "releases": {
+    "1.10.7": [
+      "输入栏与提示音修复",
+      "Windows 使用兼容的窗口采集方式，适应系统限制的最小窗口尺寸。连续采集失败时暂停，重新打开对话即可重试。",
+      "修复提示音首次加载较慢时漏播的问题，支持商店版 Codex 的提问和审批提醒。任务完成气泡中的缩写数值保持在同一行。"
+    ],
+    "1.10.6": [
+      "原版插件管理更新",
+      "本次更新涉及原版插件，Rust 版未集成插件模块。"
+    ],
     "1.10.5": [
       "气泡缩放与星星信封提醒",
       "气泡可跟随角色大小，也可在「系统设置 → 气泡」中固定为标准大小的 100%、125% 或 150%。",

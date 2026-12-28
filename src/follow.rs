@@ -229,6 +229,12 @@ impl Follower {
         }
     }
 
+    pub fn composer_target(&self) -> Option<(isize, &std::path::Path)> {
+        let host = self.host?;
+        let (_, home) = self.homes.get(&host.pid)?.as_ref()?;
+        Some((host.id, home.as_path()))
+    }
+
     pub fn foreground_changed(&self) -> bool {
         unsafe { GetForegroundWindow() }.0 as isize != self.foreground
     }
@@ -490,7 +496,7 @@ fn is_host_name(path: &str) -> bool {
     name.eq_ignore_ascii_case("Codex.exe") || name.eq_ignore_ascii_case("ChatGPT.exe")
 }
 
-fn is_host_process(pid: u32) -> bool {
+pub(crate) fn is_host_process(pid: u32) -> bool {
     let Ok(raw) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else {
         return false;
     };

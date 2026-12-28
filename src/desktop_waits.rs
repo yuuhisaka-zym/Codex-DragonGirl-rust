@@ -1,9 +1,9 @@
 //! Track desktop notifications and accepted local question cards. Only the display name, event type,
 //! arrival time and an opaque process-local number cross into the pet view.
 use super::{now, stamp, text, Context, Tailer, Tasks};
+use crate::codex_state::{databases, read_only, uuid};
 use chrono::{DateTime, Local, Utc};
 use regex::Regex;
-use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -11,7 +11,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::LazyLock,
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 
 // Task polling can be configured up to one minute. This bound applies to
@@ -25,17 +25,6 @@ fn request_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
-}
-
-fn uuid(value: &str) -> bool {
-    value.len() == 36
-        && value.bytes().enumerate().all(|(i, b)| {
-            if matches!(i, 8 | 13 | 18 | 23) {
-                b == b'-'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
 }
 
 fn question_id(encoded: &str) -> Option<String> {
@@ -104,26 +93,8 @@ fn dispatch(line: &str) -> Option<Value> {
 // Only use the explicit conversation name. The title, preview, and first
 // message can be private content, even when the name is missing.
 fn lookup(home: &Path, thread: &str) -> Option<String> {
-    let (_, path) = fs::read_dir(home)
-        .ok()?
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name();
-            let number = name
-                .to_str()?
-                .strip_prefix("state_")?
-                .strip_suffix(".sqlite")?
-                .parse::<u32>()
-                .ok()?;
-            entry
-                .file_type()
-                .ok()?
-                .is_file()
-                .then(|| (number, entry.path()))
-        })
-        .max_by_key(|(n, _)| *n)?;
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    db.busy_timeout(Duration::from_millis(40)).ok()?;
+    let path = databases(home).into_iter().next()?;
+    let db = read_only(&path).ok()?;
     let mut stmt = db.prepare("PRAGMA table_info(threads)").ok()?;
     let columns = stmt
         .query_map([], |r| r.get::<_, String>(1))
@@ -181,16 +152,23 @@ pub(super) struct Reader {
 }
 impl Reader {
     pub(super) fn new(since: i64) -> Self {
+        let local = if cfg!(test) {
+            None
+        } else {
+            std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        };
+        Self::from_local_app_data(since, local.as_deref())
+    }
+
+    fn from_local_app_data(since: i64, local: Option<&Path>) -> Self {
         // Store-distributed Codex writes through MSIX path redirection. Our
         // standalone process sees the redirected folder at its real path.
         let mut roots = Vec::new();
-        if !cfg!(test) {
-            if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-                roots.push(local.join("Codex/Logs"));
-                roots.push(
-                    local.join("Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/Codex/Logs"),
-                );
-            }
+        if let Some(local) = local.filter(|p| p.is_absolute()) {
+            roots.push(local.join("Codex/Logs"));
+            roots.push(
+                local.join("Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/Codex/Logs"),
+            );
         }
         Self {
             since,
@@ -636,6 +614,7 @@ impl Tasks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::Connection;
     use std::io::Write;
 
     const THREAD: &str = "11111111-1111-7111-8111-111111111111";
@@ -689,6 +668,47 @@ mod tests {
         ] {
             assert!(dispatch(&line).is_none());
         }
+    }
+
+    #[test]
+    fn store_log_alone_reports_questions_and_approvals_and_mirrors_do_not_replay() {
+        let dir = tempfile::tempdir().unwrap();
+        let local = dir.path();
+        let home = local.join("home");
+        make_home(&home);
+        let instances = [json!({"home":home,"id":"one"})];
+        let time = now();
+        let day = DateTime::from_timestamp_millis(time)
+            .unwrap()
+            .format("%Y/%m/%d")
+            .to_string();
+        let store = local
+            .join("Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/Codex/Logs")
+            .join(day);
+        let name = "codex-desktop-test.log";
+        fs::create_dir_all(&store).unwrap();
+        let lines = format!("{}\r\n{}\r\n", question(time, 0), approval(time));
+        fs::write(store.join(name), &lines).unwrap();
+        let mut reader = Reader::from_local_app_data(time - 1000, Some(local));
+        let mut tasks = Tasks::default();
+        let mut rows = reader.scan(&instances, time);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["event"], "question");
+        assert_eq!(rows[1]["event"], "approval");
+        assert!(tasks.update_waits_at(&mut rows, false, true, true, time));
+        let shown = tasks.waits(&instances);
+        assert_eq!(shown.as_array().unwrap().len(), 2);
+        assert!(!shown.to_string().contains("私密正文"));
+        assert!(reader.scan(&instances, time).is_empty());
+
+        let classic = local.join("Codex/Logs");
+        fs::create_dir_all(&classic).unwrap();
+        fs::write(classic.join(name), lines).unwrap();
+        let mut mirror = reader.scan(&instances, time);
+        assert_eq!(mirror.len(), 2);
+        assert!(!tasks.update_waits_at(&mut mirror, false, true, true, time));
+        assert_eq!(tasks.main.len(), 2);
+        assert_eq!(tasks.waits(&instances), shown);
     }
 
     #[test]

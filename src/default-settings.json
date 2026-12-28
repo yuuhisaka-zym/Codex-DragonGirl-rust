@@ -5,6 +5,7 @@
   "mode": "follow",
   "selectedHome": "",
   "startupUpdateReminder": true,
+  "showComposerUsage": false,
   "multiplePets": false,
   "refreshSeconds": 45,
   "scanSeconds": 15,
