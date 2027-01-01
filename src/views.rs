@@ -289,7 +289,7 @@ static DASHBOARD: Mutex<DashboardOpen> = Mutex::new(DashboardOpen {
     pending: None,
 });
 
-pub fn check_upstream(app: &AppHandle) {
+pub fn check_rust_release(app: &AppHandle) {
     open_dashboard(
         app,
         crate::integration::active(app),

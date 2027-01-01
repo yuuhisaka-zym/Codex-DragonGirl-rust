@@ -382,6 +382,19 @@ export class EyeTracker {
       canvas.hidden = gazeCovered || preview
         || (Math.hypot(this.current.x, this.current.y) < 0.002 && blink === 0 && amount === 0);
       if (canvas.hidden) continue;
+      const renderer = this.expressionName === 'sad' ? patch.sad : patch.sparkles;
+      const source = amount > 0 && renderer ? renderer.illuminate(patch.source, amount, this.expressionTime) : patch.source;
+      // 角色的睫毛紧贴脸线和刘海。睁眼和眨眼共用静止底图，只移动眼睛与高光。
+      if (patch.fittedBlink?.morph.fixedFace) {
+        const { morph, frame } = patch.fittedBlink;
+        const dx = this.current.x * this.artwork.travel.x * scaleX * (1 - blink);
+        const dy = this.current.y * this.artwork.travel.y * scaleY * (1 - blink);
+        // 含泪表情还要保留眼睑外的泪珠。
+        if (!amount) frame.data.fill(0);
+        morph.paint(frame.data, blink, source, !amount, dx, dy, source, this.expressionName === 'sad' ? amount : 0);
+        context.putImageData(frame, 0, 0);
+        continue;
+      }
       if (!this.gazeMask && !this.gazeOnly && blink === 0 && amount === 0) {
         paintOpenGaze(patch, this.current.x * this.artwork.travel.x * scaleX,
           this.current.y * this.artwork.travel.y * scaleY);
@@ -392,8 +405,6 @@ export class EyeTracker {
         if (patch.paintedGaze?.x === this.current.x && patch.paintedGaze.y === this.current.y) continue;
         patch.paintedGaze = this.current;
       }
-      const renderer = this.expressionName === 'sad' ? patch.sad : patch.sparkles;
-      const source = amount > 0 && renderer ? renderer.illuminate(patch.source, amount, this.expressionTime) : patch.source;
       const fittedBlink = blink > 0 && patch.fittedBlink;
       const closure = fittedBlink ? 0 : blink;
       const gazeOpacity = fittedBlink ? 1 - blink : 1;

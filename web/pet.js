@@ -315,7 +315,7 @@ function clickBubble() {
     if (notice.event === 'reset' && notice.postId)
       void invokeAction('open-announcement',{id:notice.postId});
     else if (notice.event === 'update')
-      void invokeAction('open-upstream');
+      void invokeAction('open-rust-release');
     else if (notice.dialogueKind === 'complete' && notice.home && notice.focusOnClick)
       void invokeAction('focus-completed',{id:notice.home});
   }

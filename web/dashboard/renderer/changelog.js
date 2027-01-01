@@ -1,5 +1,5 @@
 import { locale, releaseTranslation, t } from '../shared/i18n.js';
-import { compareVersions } from '../shared/releases.js';
+import { compareVersions, STABLE_VERSION } from '../shared/releases.js';
 import { RELEASE_DATES } from '../shared/release-dates.js';
 import { renderReleaseNotes } from './release-notes.js';
 
@@ -24,8 +24,10 @@ export class ChangelogView {
     try {
       const releases = await this.command('release-history');
       // 已有译文和日期相同的版本沿用安装包中的记录。
-      const entries = releases.filter(({ version, published, tag }) =>
-        bundledDates.get(version) !== published || tag !== `v${version}` || !releaseTranslation(version));
+      const entries = releases.filter(({ version, published, tag, draft, prerelease }) =>
+        !draft && !prerelease && typeof tag === 'string' && STABLE_VERSION.test(tag) &&
+        tag.replace(/^v/, '') === version && typeof published === 'string' && Number.isFinite(Date.parse(published)) &&
+        (bundledDates.get(version) !== published || tag !== `v${version}` || !releaseTranslation(version)));
       if (JSON.stringify(entries) !== JSON.stringify(this.remote)) {
         this.remote = entries;
         this.render();

@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(panel.step(None, true), Some(13));
         assert_eq!(panel.step(Some(13), true), Some(12));
         assert_eq!(panel.hit([50, 340]), Some(12));
-        assert_eq!(panel.rows[12].command, crate::menu::CHECK_UPSTREAM);
+        assert_eq!(panel.rows[12].command, crate::menu::CHECK_RUST_RELEASE);
         assert_eq!(panel.step(Some(13), false), Some(1));
         let sizes = Panel::read(panel.rows[8].child.unwrap(), 96, true).unwrap();
         assert!(sizes.rows[1].checked && sizes.rows[1].radio);

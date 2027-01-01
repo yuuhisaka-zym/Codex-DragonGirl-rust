@@ -565,7 +565,7 @@ pub async fn backend(window: WebviewWindow, method: String, params: Option<Value
             let shown = service.state().update_shown(text(&params["version"]));
             Ok(json!(shown))
         }
-        ("main", "open-upstream") => {
+        ("main", "open-rust-release") => {
             crate::views::show_cached_update(&service.app);
             Ok(json!(true))
         }

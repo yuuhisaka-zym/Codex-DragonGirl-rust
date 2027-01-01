@@ -6,7 +6,7 @@ import { audioUrl, eventAudioId } from '../web/src/shared/audio-library.js';
 
 const area = { x: -1660, y: -849, width: 1920, height: 1080 };
 const settings = { pinnedBubble: true, speechEnabled: true, soundEnabled: true };
-const update = { updateVersion: '1.10.8', usage: null, settings };
+const update = { updateVersion: '2.0.8', usage: null, settings };
 
 // Run the real pet bridge, replacing only the canvas renderer and native windows.
 async function startPet(t, initial) {
@@ -61,7 +61,7 @@ test('取消保留原有任务提示音和气泡，但与正常完成使用不�
   assert.deepEqual(cues, [['complete','cancelled'],['complete','complete']]);
 });
 
-test('启动更新等待角色和工作区就绪，只提醒一次，点击气泡打开上游', async t => {
+test('启动更新等待角色和工作区就绪，只提醒一次，点击气泡查看 Rust 版更新', async t => {
   const { send, ready, bubbles, sounds, actions, click } = await startPet(t, update);
   ready();
   assert.deepEqual([bubbles, sounds, actions], [[], [], []]);
@@ -73,7 +73,7 @@ test('启动更新等待角色和工作区就绪，只提醒一次，点击气�
   send('pet-state', update);
   assert.equal(bubbles.length, 1);
   assert.deepEqual(sounds, ['/assets/chimes/update.wav']);
-  assert.deepEqual(actions, ['update-shown', 'open-upstream']);
+  assert.deepEqual(actions, ['update-shown', 'open-rust-release']);
 });
 
 test('没有更新、免打扰、气泡关闭或挂件隐藏时不弹出启动更新', async t => {
@@ -124,13 +124,13 @@ test('版本去重，免打扰和拖动结束后只补最新一条，关闭更�
   click(bubbles[0]);
   send('pet-state', update);
   send('pet-dragging', true);
-  send('pet-state', {...update, updateVersion:'1.10.9', quiet:true});
-  const latest = {...update, updateVersion:'1.11.0', settings:{...settings,updateSound:false}};
+  send('pet-state', {...update, updateVersion:'2.0.9', quiet:true});
+  const latest = {...update, updateVersion:'2.1.0', settings:{...settings,updateSound:false}};
   send('pet-state', {...latest, quiet:true});
   send('pet-dragging', false);
-  assert.deepEqual(versions, ['1.10.8']);
+  assert.deepEqual(versions, ['2.0.8']);
   send('pet-state', latest);
-  assert.deepEqual(versions, ['1.10.8','1.11.0']);
+  assert.deepEqual(versions, ['2.0.8','2.1.0']);
   assert.equal(bubbles.length, 2);
   assert.deepEqual(sounds, ['/assets/chimes/update.wav']);
   send('notice', {text:'优先任务'});

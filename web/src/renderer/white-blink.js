@@ -1,4 +1,5 @@
 import { WHITE_EYE_SHAPES } from './white-eye-shapes.js';
+import { lidPose } from './white-sad.js';
 
 // 采样范围限定在图层内。
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -43,7 +44,7 @@ export function whiteEyeResolution(displayWidth, artworkWidth) {
 
 export function loadWhiteEyeShape(hair) {
   const shapes = WHITE_EYE_SHAPES;
-  const eyes = shapes?.[hair] ?? shapes?.[hair === 'straight-bangs' ? 'bangs' : 'loose'];
+  const eyes = shapes?.[hair] ?? shapes.loose;
   if (eyes?.length !== 2 || eyes.some(eye => !eye.open?.length || !eye.closed?.length)) {
     throw new Error(`白衣眼睑缺少对应的轮廓：${hair}`);
   }
@@ -189,44 +190,70 @@ export function createWhiteBlink(open, patch, width, height, eye, { shape, clean
     closed[i + 3] = mix(open[i + 3], 255, a);
   }
   const edge = Math.max(.85, sy * 2.2), collar = Math.max(1.75, sy * 7);
-  if (prayer) return createPrayerMorph({ open, closed, clean, patch, width, height, opened, shut, first, last, edge });
+  const fixedFace = shape.fixedFace === true;
+  const separateIris = opened[0].length > 4;
+  if (prayer) return createPrayerMorph({ open, closed, clean, patch, width, height, opened, shut, first, last, edge, separateIris });
   return {
+    fixedFace,
     // 沿上下眼睑插值，保留实际视线与瞳色。
-    paint(output, t, gaze = open, preserveOutside = false, dx = 0, dy = 0, eyeTexture = open) {
+    paint(output, t, gaze = open, preserveOutside = false, dx = 0, dy = 0, eyeTexture = open, sadAmount = 0) {
       if (!preserveOutside) output.set(gaze);
       const x0 = mix(o0, c0, t) + dx, x1 = mix(o1, c1, t) + dx;
       // 两端使用原画，中段才渐入重采样，避免高光抖动。
-      const fromOpen = clamp(t / .10, 0, 1), intoClosed = clamp((t - .91) / .09, 0, 1);
+      const shift = fixedFace ? Math.hypot(dx, dy) / edge : 0;
+      // 精确标定的角色只在起止约两像素内过渡，避免新旧睫毛同时可见。
+      const fromOpen = clamp(Math.max(t / (separateIris ? .02 : .10), shift), 0, 1);
+      const intoClosed = clamp(separateIris ? (t - .98) / .02 : (t - .91) / .09, 0, 1);
+      const irisOpacity = separateIris ? clamp((.93 - t) / .12, 0, 1) : 1;
       for (let x = 0; x < width; x++) {
-        if (last[x] < first[x]) continue;
-        const [, oldTop, , oldBottom] = at(opened, x - dx);
+        if (last[x] < first[x] && !(fixedFace && x >= x0 - edge && x <= x1 + edge)) continue;
+        const original = fixedFace ? null : at(opened, x - dx);
         const u = clamp((x - x0) / (x1 - x0), 0, 1);
         const ox = mix(o0, o1, u), cx = mix(c0, c1, u);
-        const [, ot, ob, ib] = at(opened, ox), [, ct, cb] = at(shut, cx);
+        let [, ot, ob, ib, it] = at(opened, ox);
+        const [, ct, cb] = at(shut, cx);
+        // 含泪纹理已变形，沿用同一列的上下眼睑位移，避免裁掉眼角。
+        if (separateIris && sadAmount) {
+          const ax = eye.x + (ox + .5) * eye.width / width;
+          const pose = lidPose(shape.open, ax, eye.fixedFaceEdge ? 0 : 1);
+          const upper = pose.upperShift * sy * sadAmount, lower = pose.lowerShift * sy * sadAmount;
+          it += mix(upper, lower, (it - ob) / Math.max(.01, ib - ob));
+          ot += upper;
+          ob += upper;
+          ib += lower;
+        }
+        // 虹膜可能伸到睫毛尖之外，这几列没有足够的墨色可用来混合闭眼睫毛。
+        const openCoverage = fixedFace ? clamp((ob - ot) / (2 * edge), 0, 1) : 1;
+        const lashCoverage = separateIris ? mix(1, openCoverage, irisOpacity) : openCoverage;
         const top = mix(ot, ct, t) + dy, lid = mix(ob, cb, t) + dy, bottom = mix(ib, cb, t) + dy;
-        for (let y = first[x]; y <= last[x]; y++) {
+        // 睫毛两端可能越出原始眼区。脸线不动，补足视线偏移后新覆盖的范围。
+        const start = fixedFace ? Math.min(first[x], Math.floor(top - edge)) : first[x];
+        const end = fixedFace ? Math.max(last[x], Math.ceil(bottom + edge)) : last[x];
+        for (let y = start; y <= end; y++) {
           const i = 4 * (y * width + x);
-          if (!patch[i + 3]) continue;
-          if (t >= 1 || t <= 0) {
+          const visible = cover(x, y, x0, x1, top, bottom, edge);
+          if (!patch[i + 3] && !(fixedFace && visible)) continue;
+          if (t >= 1 || fromOpen === 0) {
             const endpoint = t >= 1 ? closed : gaze;
             for (let c = 0; c < 4; c++) output[i + c] = endpoint[i + c];
             continue;
           }
           // 用固定面部底图清除旧眼形，再绘制新轮廓，避免刘海随眼睛移动。
-          const oldEye = cover(x - dx, y - dy, o0 - collar, o1 + collar, oldTop - collar, oldBottom + collar, edge);
-          const background = Math.max(oldEye, t);
-          const visible = cover(x, y, x0, x1, top, bottom, edge);
+          const background = fixedFace ? 1 : Math.max(t, cover(x - dx, y - dy, o0 - collar, o1 + collar,
+            original[1] - collar, original[3] + collar, edge));
           const lash = y <= lid || ib - ob < .5;
           const frac = lash ? clamp((y - top) / Math.max(.01, lid - top), 0, 1)
             : clamp((y - lid) / Math.max(.01, bottom - lid), 0, 1);
           const oy = lash ? mix(ot, ob, frac) : mix(ob, ib, frac);
+          // 睫毛与虹膜间隙可能露出发梢。只搬运虹膜的像素，保留间隙下的静止底图。
+          const coverage = lash ? lashCoverage : separateIris ? irisOpacity * clamp(1 + (oy - it) / edge, 0, 1) : 1;
           for (let c = 0; c < 3; c++) {
             const skin = mix(gaze[i + c], clean[i + c], background);
             let painted = skin;
             if (visible) {
               let texture = pixel(eyeTexture, ox, oy, width, height, c);
               if (lash) texture = mix(texture, pixel(closed, cx, mix(ct, cb, frac), width, height, c), t);
-              painted = mix(skin, texture, visible);
+              painted = mix(skin, texture, visible * coverage);
             }
             output[i + c] = mix(mix(gaze[i + c], painted, fromOpen), closed[i + c], intoClosed);
           }
@@ -258,7 +285,7 @@ function movingLash(columns) {
 
 // 祈祷的慢闭眼保留虹膜的纹理坐标。移动的是睫毛和虹膜下缘，
 // 遮挡区域露出当前发型的脸部底图，避免将浅色皮肤边带着一起移动。
-function createPrayerMorph({ open, closed, clean, patch, width, height, opened, shut, first, last, edge }) {
+function createPrayerMorph({ open, closed, clean, patch, width, height, opened, shut, first, last, edge, separateIris }) {
   // 用睫毛与皮肤的亮度差提取描边。
   function inkLayer(art) {
     const ink = new Uint8ClampedArray(art.length);
@@ -285,30 +312,36 @@ function createPrayerMorph({ open, closed, clean, patch, width, height, opened, 
     paint(output, fraction) {
       const t = clamp(fraction, 0, 1);
       const x0 = mix(o0, c0, t), x1 = mix(o1, c1, t);
-      const enter = smooth(t / .10), finish = smooth((t - .90) / .10);
+      const transition = separateIris ? .02 : .10;
+      const enter = smooth(t / transition), finish = smooth((t - (1 - transition)) / transition);
+      // 慢闭眼的睫尾会扫过原有贴图以外的位置，每帧清掉上一帧扩展的区域。
+      if (separateIris) output.fill(0);
       const irisVisibility = 1 - smooth((t - .70) / .22);
       const left = Math.max(irisLeft, x0), right = Math.min(irisRight, x1);
       const roundness = edge * (3 + 16 * t);
       for (let x = 0; x < width; x++) {
-        if (first[x] > last[x]) continue;
+        if (first[x] > last[x] && !(separateIris && x >= x0 - edge && x <= x1 + edge)) continue;
         const u = clamp((x - x0) / (x1 - x0), 0, 1);
         const ox = mix(o0, o1, u), cx = mix(c0, c1, u);
         const [, ot, ob] = at(moving, ox), [, ct, cb] = at(shut, cx);
-        const [, , originalLid, originalBottom] = at(opened, x);
+        const [, , originalLid, originalBottom, originalIrisTop = originalLid] = at(opened, x);
         const inset = Math.min((ob - ot) * .22, 2.3 * edge);
         const top = mix(ot, ct, t), lid = mix(ob, cb, t);
         // 虹膜露出的区域在眼角渐窄，避免出现深色台阶。
         const side = clamp(Math.min(x - left, right - x) / roundness, 0, 1);
         const taper = Math.sqrt(side * (2 - side));
         const bottom = Math.min(originalBottom, mix(lid, mix(originalBottom, cb, t), taper));
-        const irisTop = Math.max(lid, originalLid);
+        const irisTop = Math.max(lid, originalIrisTop);
         const visibleIris = bottom > irisTop && originalBottom - originalLid >= edge;
-        for (let y = first[x]; y <= last[x]; y++) {
+        const start = separateIris ? Math.min(first[x], Math.floor(top - edge)) : first[x];
+        const end = separateIris ? Math.max(last[x], Math.ceil(Math.max(lid, bottom) + edge)) : last[x];
+        for (let y = start; y <= end; y++) {
           const i = 4 * (y * width + x);
-          if (!patch[i + 3]) continue;
+          if (!patch[i + 3] && !separateIris) continue;
           // 睫毛末端下方没有虹膜，经过相应像素列时保持底色。
           const iris = visibleIris ? irisVisibility * cover(x, y, left, right, irisTop, bottom, edge) : 0;
           const lash = cover(x, y, x0, x1, top, lid, edge);
+          if (!patch[i + 3] && !lash && !iris) continue;
           const v = clamp((y - top) / Math.max(.01, lid - top), 0, 1);
           const oy = mix(ot + inset, ob - inset, v), cy = mix(ct, cb, v);
           const lashAlpha = lash ? mix(pixel(openInk, ox, oy, width, height, 3),

@@ -34,6 +34,50 @@ async function checkBubbleIdle(page, prayer, usage, speech) {
   assert.equal(await page.locator('#bubble').isVisible(),true);
 }
 
+// 固定视线和眨眼进度，在原画坐标检查旧虹膜、鬓角和上眼睑的接缝。
+async function checkDoulongBlink(page) {
+  await page.evaluate(async () => {
+    const { EyeTracker } = await import('./src/renderer/eyes.js');
+    const art = document.querySelector('#portrait');
+    const ctx = new OffscreenCanvas(art.width,art.height).getContext('2d',{willReadFrequently:true});
+    for (const resolution of [.34,1]) {
+      const tracker = new EyeTracker(document.createElement('div'));
+      tracker.resolution = resolution;
+      tracker.patches = tracker.artwork.eyes.map((eye,i) => tracker.createPatch(art,eye,i));
+      function draw(x,y) {
+        tracker.current = {x,y};
+        tracker.paint();
+        ctx.drawImage(art,0,0);
+        for (const {eye,canvas} of tracker.patches) ctx.drawImage(canvas,eye.x,eye.y,eye.width,eye.height);
+      }
+      function check(x,y,w,h,skin) {
+        const rgba = ctx.getImageData(x,y,w,h).data;
+        for (let i=1;i<rgba.length;i+=4) {
+          if (skin ? rgba[i] < 190 : rgba[i] > 120)
+            throw new Error(`豆龙眼区残线 (${x},${y}), ${resolution}, ${tracker.blink}, ${tracker.expressionName}, G=${rgba[i]}`);
+        }
+      }
+      for (const name of [null,'happy','sad']) {
+        tracker.expressionName = name;
+        tracker.expression.amount = name ? .2 : 0;
+        for (const t of [0,.05,.2,.3]) {
+          tracker.blink = t;
+          draw(1,0);
+          check(392,722,6,25,true);
+          check(935,750,5,8,false);
+          draw(0,1);
+          check(394,647,20,9,true);
+        }
+      }
+      // 视线仍应跟随，不能靠冻结眼球隐藏残线。
+      tracker.expression.amount = 0;
+      tracker.blink = .2;
+      draw(-1,0);
+      check(393,730,3,6,false);
+    }
+  });
+}
+
 async function test(browser,deviceScaleFactor) {
   const errors = [];
   const root = path.resolve(__dirname,'../web');
@@ -263,16 +307,81 @@ async function test(browser,deviceScaleFactor) {
   assert.ok(Math.abs(pressStats.released.end-1)<0.002);
   await pet.evaluate(() => {
     deliver('pet-cursor',{x:20,y:20});
-    deliver('pet-state',{...fixture,settings:{...fixture.settings,dragonHairstyleId:'straight-bangs',
-      dragonOutfitId:'plump-fish',dragonEyeId:'custom',dragonEyeColor:'#46c984'}});
+    deliver('pet-state',{...fixture,settings:{...fixture.settings,dragonHairstyleId:'double-buns',
+      dragonOutfitId:'crimson-count',dragonEyeId:'custom',dragonEyeColor:'#46c984'}});
   });
-  await pet.waitForFunction(() => document.querySelector('#portrait').dataset.outfit==='plump-fish'
+  await pet.waitForFunction(() => document.querySelector('#portrait').dataset.outfit==='crimson-count'
     && events.filter(e=>e.name==='ready').length>=2);
   assert.equal(await pet.locator('#portrait').getAttribute('data-tone'),'#46c984');
+  if (deviceScaleFactor === 1) {
+    // Change whole characters with a custom eye colour already set. Check both
+    // the real desktop hit mask and the pixels used in the configuration view.
+    const equip = (id, horns, unlocked = false) => pet.evaluate(({id,horns,unlocked}) => {
+      deliver('pet-state',{...fixture,settings:{...fixture.settings,dragonHairstyleId:'double-buns',
+        dragonOutfitId:'crimson-count',dragonEyeId:'custom',dragonEyeColor:'#46c984',
+        dragonCosId:id,dragonHornsVisible:horns,dragonDoulongUnlocked:unlocked}});
+    },{id,horns,unlocked});
+    const expected = (id,horns) => pet.waitForSelector('#portrait[data-cos="'+id+'"][data-horns="'+horns+'"]');
+    const roles = ['gemini','claude','whale','zimi','qwen','glm','grok','minimax','doulong'];
+    for (const id of roles) {
+      if (id === 'doulong') {
+        await equip(id,false);
+        await expected('none','show');
+      }
+      const counts = [];
+      for (const horns of [true,false]) {
+        await equip(id,horns,id === 'doulong');
+        await expected(id,horns?'show':'hide');
+        counts.push(await pet.evaluate(async ({id,horns}) => {
+          const pet = document.querySelector('#portrait');
+          if (!pet.whiteBlink || !pet.whiteBlinkClean || pet.dataset.tone !== 'original')
+            throw new Error(id+' eye layers');
+          const {loadDragonPortrait} = await import('./dashboard/renderer/dragon-portrait.js');
+          const preview = await loadDragonPortrait(pet.dataset.asset,undefined,
+            {preview:true,dragonCosId:id,dragonHornsVisible:horns});
+          const pixels = canvas => new Uint32Array(canvas.getContext('2d')
+            .getImageData(0,0,canvas.width,canvas.height).data.buffer);
+          const reference = pixels(preview);
+          if (pixels(pet).some((pixel,i) => reference[i] !== pixel)) throw new Error(id+' preview mismatch');
+          const {mask} = events.filter(e=>e.name==='ready').at(-1).data;
+          return mask.split('1').length-1;
+        },{id,horns}));
+      }
+      assert.ok(counts[0] > counts[1],id+' horns must change the hit mask');
+    }
+    await checkDoulongBlink(pet);
+    await pet.evaluate(() => deliver('expression',{name:'prayer',source:'preview'}));
+    await pet.waitForFunction(() => !document.querySelector('#prayer-portrait').hidden);
+    assert.ok(await pet.locator('#prayer-hands').isHidden(),'豆龙捧碗时不应叠加第二双手');
+    await pet.waitForFunction(() => document.querySelector('#character').dataset.expression!=='prayer');
+    await equip('none',false,true);
+    await expected('none','show');
+    assert.equal(await pet.locator('#portrait').getAttribute('data-tone'),'#46c984');
+    console.log(roles.length + ' 套角色的龙角显隐、命中区域、眼睑、预览与桌面一致性及切回原装通过');
+  }
   await pet.evaluate(() => deliver('expression','heart'));
   await pet.waitForFunction(() => !document.querySelector('#dragon-expression').hidden);
+  // Inspect the rendered layers once the hands are up, not the initially
+  // transparent frame shared by both kinds of prayer.
+  const checkPrayerLight = async coding => {
+    await pet.waitForFunction(() => {
+      const el = document.querySelector('#character');
+      return el.dataset.expression === 'prayer' && getComputedStyle(el.querySelector('.prayer-energy')).opacity === '1';
+    },null,{timeout:3000});
+    const layers = await pet.evaluate(() => {
+      const palm = document.querySelector('.prayer-glow');
+      const streams = document.querySelector('.prayer-streams');
+      return {
+        hands: !document.querySelector('#prayer-hands').hidden,
+        palm: palm.getBoundingClientRect().width > 0,
+        gathering: palm.getAnimations().some(a => a.animationName === 'prayer-gather'),
+        particles: streams.getAnimations({subtree:true}).filter(a => a.animationName === 'prayer-inward').length,
+      };
+    });
+    assert.deepEqual(layers, {hands:true, palm:coding, gathering:coding, particles:coding ? 8 : 0});
+  };
   await pet.evaluate(() => deliver('task-runtime',{active:true,poseSeq:1,prayer:false,taskTime:'进行中 · 5 秒'}));
-  await pet.waitForFunction(() => document.querySelector('#character').dataset.expression==='prayer');
+  await checkPrayerLight(false);
   assert.equal(await delivered(),null);
   await pet.waitForFunction(() => document.querySelector('#character').dataset.expression!=='prayer');
   // Interleave full snapshots, timer ticks and temporary suppression after the short pose.
@@ -289,7 +398,7 @@ async function test(browser,deviceScaleFactor) {
   await pet.evaluate(() => deliver('task-runtime',{active:true,poseSeq:1,prayer:false,taskTime:'进行中 · 7 秒'}));
   assert.equal((await delivered()).text,'进行中 · 7 秒');
   await pet.evaluate(() => deliver('task-runtime',{active:true,poseSeq:2,prayer:true,taskTime:'进行中 · 1 分钟'}));
-  await pet.waitForFunction(() => document.querySelector('#character').dataset.expression==='prayer');
+  await checkPrayerLight(true);
   const prayer=await delivered();
   assert.equal(prayer.kind,'prayer');
   await pet.evaluate(() => deliver('pet-state',{...fixture,active:true,poseSeq:2,prayer:true,appearance:{scale:0.5}}));
@@ -447,8 +556,9 @@ async function test(browser,deviceScaleFactor) {
     deliver('expression',{name:'prayer',source:'preview'});
   });
   assert.equal(await delivered(),null);
-  await pet.waitForFunction(() => document.querySelector('#character').dataset.expression==='prayer');
+  await checkPrayerLight(false);
   await pet.evaluate(() => deliver('expression','prayer'));
+  await checkPrayerLight(true);
   const preview = await delivered();
   await pet.evaluate(() => deliver('task-runtime',{active:false,poseSeq:0,prayer:false}));
   assert.equal((await delivered()).typingId,preview.typingId);
@@ -490,7 +600,7 @@ async function test(browser,deviceScaleFactor) {
       if (ids(gear.DRAGON_OUTFITS) !== ids(DRAGON_OUTFITS) || ids(gear.DRAGON_HAIRSTYLES) !== ids(DRAGON_HAIRSTYLES) ||
           DRAGON_OUTFITS[0].id !== 'white' || gala.id !== 'moonlit-gala' || !gala.replacesBodice || gala.replacesHairpin)
         throw new Error('Outfit or hair list mismatch');
-      for (const [src,w,h] of [[gala.icon,192,192],[gala.overlay,1330,1182],[gala.shortHem,1330,262]]) {
+      for (const [src,w,h] of [[gala.icon,192,192],[gala.overlay,1330,1182]]) {
         const image = new Image();
         image.src = src;
         await image.decode();
@@ -503,7 +613,9 @@ async function test(browser,deviceScaleFactor) {
         for (const outfit of DRAGON_OUTFITS) {
           const asset = new URL(hair.image,location.href).href;
           const portrait = await desktop.loadDragonPortrait(asset,outfit);
-          const sample = await preview.loadDragonPortrait(asset,gear.dragonOutfit(outfit.id),{preview:true});
+          // 原装忽略角色保存的隐藏偏好，所有 20 种搭配都必须与默认渲染一致。
+          const sample = await preview.loadDragonPortrait(asset,gear.dragonOutfit(outfit.id),
+            {preview:true,dragonCosId:'none',dragonHornsVisible:false});
           if (!portrait.width || !portrait.height || (outfit.id==='white' && !portrait.whiteBlink) ||
               portrait.width !== sample.width || portrait.height !== sample.height)
             throw new Error(hair.id+'/'+outfit.id);
@@ -518,8 +630,8 @@ async function test(browser,deviceScaleFactor) {
       await window.__soundEngine.warm();
       return {combinations,sounds:window.__soundEngine.buffers.size};
     });
-    assert.deepEqual(assets,{combinations:66,sounds:10});
-    console.log('66 种发型服饰组合的桌面与管理页逐像素一致，含更新风铃的 10 个内置音效解码通过');
+    assert.deepEqual(assets,{combinations:20,sounds:10});
+    console.log('20 种发型服饰组合的桌面与管理页逐像素一致，含更新风铃的 10 个内置音效解码通过');
   }
   assert.deepEqual(errors,[]);
   console.log(deviceScaleFactor*100 + '% 缩放下，立绘、透明轮廓、点击语录、换装、瞳色、祈祷波纹、双向气泡、任务与饭点表情均通过');

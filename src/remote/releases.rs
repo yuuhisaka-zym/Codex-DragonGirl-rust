@@ -1,10 +1,11 @@
-//! Only the upstream version and published text cross into the WebView.
+//! Only Rust release metadata and published text cross into the WebView.
 //! Release links are built from the pinned repository and validated tags.
-use super::{timestamp, Response};
+use super::{timestamp, Response, VERSION};
 use serde_json::{json, Value};
 
-pub(super) const API: &str = "https://api.github.com/repos/InhamiRei/Codex-DragonGirl/releases";
-pub(super) const PAGE: &str = "https://github.com/InhamiRei/Codex-DragonGirl/releases";
+pub(super) const API: &str =
+    "https://api.github.com/repos/yuuhisaka-zym/Codex-DragonGirl-rust/releases";
+pub(super) const PAGE: &str = "https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases";
 pub(super) const MIME: &str = "application/vnd.github+json";
 const HOUR: i64 = 3_600_000;
 const PERIOD: i64 = 6 * HOUR;
@@ -32,9 +33,25 @@ pub(super) fn url(tag: &Value) -> Value {
     }
 }
 
+pub(crate) fn is_release_page(url: &str) -> bool {
+    match url.strip_prefix(PAGE) {
+        Some("" | "/latest") => true,
+        Some(path) => path.strip_prefix("/tag/").and_then(version).is_some(),
+        None => false,
+    }
+}
+
 fn tag(release: &Value) -> Option<&str> {
     if release["draft"] == true || release["prerelease"] == true {
         return None;
+    }
+    // GitHub identifies each release by its API URL. Reject mismatched
+    // repository metadata, and always construct browser links locally.
+    if let Some(url) = release.get("url") {
+        let id = url.as_str()?.strip_prefix(API)?.strip_prefix('/')?;
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
     }
     release["tag_name"]
         .as_str()
@@ -71,7 +88,7 @@ pub(super) struct Releases {
 impl Releases {
     pub(super) fn new() -> Self {
         Self {
-            state: json!({"status":"idle","current":super::UPSTREAM,"release":null,"error":""}),
+            state: json!({"status":"idle","current":VERSION,"release":null,"error":""}),
             next: 0,
             retry: 0,
             history: json!([]),
@@ -120,7 +137,7 @@ impl Releases {
             200..=299 => {
                 let data = reply.json();
                 if let Some(name) = tag(&data) {
-                    let newer = version(name) > version(super::UPSTREAM);
+                    let newer = version(name) > version(VERSION);
                     self.state["release"] = if newer {
                         json!({"version":name.trim_start_matches('v'),"page":url(&data["tag_name"]),
                             "notes":excerpt(&data["body"],24000),"published":data["published_at"].as_str().unwrap_or_default()})
@@ -142,6 +159,53 @@ impl Releases {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rust_release_checks_compare_against_the_installed_build() {
+        let repo = "yuuhisaka-zym/Codex-DragonGirl-rust";
+        assert_eq!(API, format!("https://api.github.com/repos/{repo}/releases"));
+        assert_eq!(PAGE, format!("https://github.com/{repo}/releases"));
+        let mut releases = Releases::new();
+        let current = env!("CARGO_PKG_VERSION");
+        assert_eq!(releases.state["current"], current);
+        let [major, minor, patch] = version(current).unwrap();
+        let next = format!("v{major}.{minor}.{}", patch + 1);
+        let release = |tag: &str| {
+            Response::sample(&json!({
+                "tag_name":tag,"url":format!("{API}/1234"),
+                "draft":false,"prerelease":false,"published_at":"2026-12-28T16:02:27Z"
+            }))
+        };
+        releases.checked(&release(&next), 10);
+        assert_eq!(releases.state["status"], "available");
+        assert_eq!(releases.page(), format!("{PAGE}/tag/{next}"));
+        releases.checked(&release(&format!("v{current}")), 20);
+        assert_eq!(releases.state["status"], "current");
+        assert!(releases.state["release"].is_null());
+        assert_eq!(releases.page(), format!("{PAGE}/latest"));
+    }
+
+    #[test]
+    fn both_endpoints_drop_unpublished_or_unrelated_releases() {
+        let mut releases = Releases::new();
+        for flags in [
+            json!({"draft":true}),
+            json!({"prerelease":true}),
+            json!({"url":"https://api.github.com/repos/InhamiRei/Codex-DragonGirl/releases/1234"}),
+            json!({"url":format!("{API}/123/extra")}),
+            json!({"tag_name":"v9.9.9-rc.1"}),
+        ] {
+            let mut item = json!({"tag_name":"v9.9.9","published_at":"2026-12-28T16:02:27Z"});
+            item.as_object_mut()
+                .unwrap()
+                .extend(flags.as_object().unwrap().clone());
+            releases.checked(&Response::sample(&item), 10);
+            assert!(releases.state["release"].is_null());
+            releases.merge_history(&Response::sample(&json!([item])), 20);
+            assert_eq!(releases.history, json!([]));
+        }
+    }
+
     #[test]
     fn reads_only_stable_tags_and_discards_assets_and_supplied_urls() {
         for bad in [
@@ -184,10 +248,6 @@ mod tests {
         );
         assert_eq!(releases.history_next, 200 + HOUR);
         assert_eq!(releases.history[0]["tag"], "v2.0.0");
-        for (tag, status) in [("v1.10.7", "current"), ("v1.10.8", "available")] {
-            releases.checked(&Response::sample(&json!({"tag_name":tag})), 25);
-            assert_eq!(releases.state["status"], status);
-        }
         releases.checked(&Response::sample(&json!({"tag_name":"1.0.0"})), 30);
         assert_eq!(releases.state["status"], "current");
         assert_eq!(releases.page(), format!("{PAGE}/latest"));

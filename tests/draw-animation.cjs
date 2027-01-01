@@ -49,7 +49,7 @@ async function run(browser) {
     const footprint = f => [...new Set([f.composite, f.eyeCanvas, f.heartBase, f.heartArtwork])]
       .reduce((sum,c) => sum + c.width * c.height * 4, 0);
     let bytes;
-    for (const [outfit, tone] of [['plump-fish', '#46c984'], ['plump-fish', null], ['white', null], ['moonlit-gala', '#9052ac']]) {
+    for (const [outfit, tone] of [['crimson-count', '#46c984'], ['crimson-count', null], ['white', null], ['moonlit-gala', '#9052ac']]) {
       const image = tintedDragonPortrait(await loadDragonPortrait(asset, dragonOutfit(outfit)), tone);
       Object.assign(image.dataset, {asset, outfit, tone:tone || 'original'});
       const model = {asset, visible:true, rect:{x:0,y:0,width:156,height:139},

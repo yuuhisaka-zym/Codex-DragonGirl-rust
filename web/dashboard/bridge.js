@@ -30,7 +30,7 @@ function rememberMode(snapshot) {
 function updateLabel(state) {
   if (state?.status === 'checking') return '正在检查…';
   if (state?.error || state?.status === 'error') return '重新检查';
-  return state?.status === 'current' ? '已是最新版本' : '检查上游版本';
+  return state?.status === 'current' ? '已是最新版本' : '检查 Rust 版更新';
 }
 
 function notify(name, payload) {
@@ -91,9 +91,6 @@ async function command(name, value) {
         throw new Error('后端尚未准备好，请稍后重新连接。');
       initialized = true;
       rememberMode(result);
-      const version = document.getElementById('app-version');
-      version.dataset.shell = result.shellVersion;
-      version.title = 'Rust ' + result.shellVersion + ' · 上游基线 ' + result.appVersion;
       return {...result, dashboardVisible:!document.hidden, systemDarkMode:theme.matches};
     }
     if ((name === 'update-status' || name === 'update-check') && result?.status) notify('version', result);
@@ -129,7 +126,7 @@ window.dragonGirl = Object.freeze({
   importAudioClip:async () => { throw new Error('当前版本仅支持内置音效'); },
 });
 
-const check = document.getElementById('check-upstream');
+const check = document.getElementById('check-rust-release');
 function updateToast(message) {
   const toast = document.getElementById('toast');
   toast.textContent = message;
@@ -171,7 +168,7 @@ try {
       // Both the check button and the changelog tab would contact GitHub.
       const status = await command('update-status');
       if (status?.release) document.getElementById('app-update-button').click();
-      else updateToast('暂无可查看的版本详情，可手动检查上游版本。');
+      else updateToast('暂无可查看的版本详情，可手动检查 Rust 版更新。');
     } else if (action === 'check') {
       check.click();
       document.querySelector('.main-nav [data-tab="changelog"]').click();

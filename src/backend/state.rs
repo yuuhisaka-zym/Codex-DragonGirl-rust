@@ -179,7 +179,10 @@ impl State {
         let next = version.filter(|v| {
             (automatic || self.pending_update.as_deref() == Some(*v))
                 && self.update_reminders_enabled()
-                && remote::release_number(v) > self.last_update_shown
+                && remote::release_number(v)
+                    > self
+                        .last_update_shown
+                        .max(remote::release_number(remote::VERSION))
         });
         if next == self.pending_update.as_deref() {
             return false;
@@ -232,7 +235,7 @@ impl State {
         "instances":items,"progress":self.log["progress"],"indexedAt":self.log["indexedAt"],"dataRevision":self.log["dataRevision"],
         "refreshState":self.refresh,"indexError":self.index_error,"nativeError":null,"screenPermission":null,
         "projects":self.log["projects"],"summary":self.log["summary"],"today":self.log["today"],
-        "appearance":self.prefs.appearance,"appVersion":remote::UPSTREAM,"shellVersion":env!("CARGO_PKG_VERSION"),
+        "appearance":self.prefs.appearance,"appVersion":remote::VERSION,"shellVersion":remote::VERSION,
         "dashboardVisible":true,"resetReminders":self.reminders,"composerStatus":self.composer_status})
     }
     pub(super) fn tick_tasks(&mut self, silent: bool) -> bool {
@@ -276,6 +279,9 @@ impl State {
         for key in [
             "mode",
             "characterId",
+            "dragonCosId",
+            "dragonDoulongUnlocked",
+            "dragonHornsVisible",
             "dragonHairstyleId",
             "dragonOutfitId",
             "dragonEyeId",
@@ -374,7 +380,7 @@ impl State {
             }
             _ => self.index_error.clone(),
         };
-        json!({"version":remote::UPSTREAM,"shellVersion":env!("CARGO_PKG_VERSION"),
+        json!({"version":remote::VERSION,"shellVersion":remote::VERSION,
             "platform":"win32","arch":"x64","backend":"rust",
             "indexError":index_error,"screenPermission":null,"nativeError":null,
             "progress":{"done":p["done"],"total":p["total"],"building":p["building"],
@@ -386,36 +392,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rust_version_is_the_only_update_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
+        assert_eq!(s.snapshot()["appVersion"], env!("CARGO_PKG_VERSION"));
+        for tag in [remote::VERSION, "0.0.1", "v99.0.0-beta.1"] {
+            assert!(!s.release_checked(Some(tag), true));
+            assert!(s.pet()["updateVersion"].is_null());
+        }
+    }
+
+    #[test]
     fn quiet_hours_defer_only_the_latest_update_and_acknowledge_by_version() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
         s.prefs.settings["quietStart"] = json!("00:00");
         s.prefs.settings["quietEnd"] = json!("00:00");
-        assert!(s.release_checked(Some("1.10.8"), true));
-        assert!(s.release_checked(Some("1.10.9"), true));
+        assert!(s.release_checked(Some("2.0.8"), true));
+        assert!(s.release_checked(Some("2.0.9"), true));
         assert!(s.pet()["updateVersion"].is_null());
         assert_eq!(s.pet()["settings"]["soundEnabled"], false);
         s.prefs.settings["quietEnd"] = json!("");
-        assert_eq!(s.pet()["updateVersion"], "1.10.9");
-        assert!(!s.update_shown("1.10.8"));
-        assert_eq!(s.pet()["updateVersion"], "1.10.9");
-        assert!(s.update_shown("1.10.9"));
-        assert!(!s.release_checked(Some("1.10.9"), true));
-        assert!(!s.release_checked(Some("1.10.8"), true));
+        assert_eq!(s.pet()["updateVersion"], "2.0.9");
+        assert!(!s.update_shown("2.0.8"));
+        assert_eq!(s.pet()["updateVersion"], "2.0.9");
+        assert!(s.update_shown("2.0.9"));
+        assert!(!s.release_checked(Some("2.0.9"), true));
+        assert!(!s.release_checked(Some("2.0.8"), true));
         assert!(s.pet()["updateVersion"].is_null());
-        assert!(s.release_checked(Some("1.10.10"), true));
-        assert_eq!(s.pet()["updateVersion"], "1.10.10");
+        assert!(s.release_checked(Some("2.0.10"), true));
+        assert_eq!(s.pet()["updateVersion"], "2.0.10");
         assert!(s.release_checked(None, true));
         assert!(s.pet()["updateVersion"].is_null());
         let mut restart = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
-        assert!(restart.release_checked(Some("1.10.9"), true));
+        assert!(restart.release_checked(Some("2.0.9"), true));
     }
 
     #[test]
     fn update_preferences_separate_check_notification_and_audio() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
-        let release = Some("1.10.8");
+        let release = Some("2.0.8");
         assert!(!s.release_checked(release, false));
         for key in ["startupUpdateReminder", "updateNotifications"] {
             assert!(s.release_checked(release, true));
@@ -428,7 +445,7 @@ mod tests {
         s.prefs.settings["updateSound"] = json!(false);
         assert!(s.release_checked(release, true));
         assert_eq!(s.pet()["settings"]["updateSound"], false);
-        assert_eq!(s.pet()["updateVersion"], "1.10.8");
+        assert_eq!(s.pet()["updateVersion"], "2.0.8");
         s.prefs.appearance["speechEnabled"] = json!(false);
         s.apply_update_preferences();
         assert!(s.pet()["updateVersion"].is_null());
@@ -497,7 +514,7 @@ mod tests {
         s.index_error = json!("重建已回滚");
         let result = s.diagnostics();
         assert_eq!(result["shellVersion"], env!("CARGO_PKG_VERSION"));
-        assert_eq!(result["version"], remote::UPSTREAM);
+        assert_eq!(result["version"], remote::VERSION);
         assert_eq!(result["instances"][0]["error"], "查询被限流，稍后自动重试");
         assert_eq!(result["instances"][0]["apiError"], "rate-limit");
         assert_eq!(result["progress"]["errors"][0]["file"], "example.jsonl");
@@ -573,6 +590,38 @@ mod tests {
         assert!(state.api.is_empty());
         assert_eq!(state.homes[0]["id"], "b");
         assert!(!Arc::ptr_eq(&before, &state.homes));
+    }
+
+    #[test]
+    fn wardrobe_changes_reach_both_dashboard_and_pet() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = State::new(Preferences::load(dir.path()).unwrap(), vec![], false);
+        for item in [
+            json!({"slotId":"cos","itemId":"gemini"}),
+            json!({"slotId":"horns","itemId":"hide"}),
+        ] {
+            s.prefs
+                .change(dir.path(), "dragon-equipment", &item, true)
+                .unwrap();
+        }
+        for view in [s.snapshot(), s.pet()] {
+            assert_eq!(view["settings"]["dragonCosId"], "gemini");
+            assert_eq!(view["settings"]["dragonDoulongUnlocked"], false);
+            assert_eq!(view["settings"]["dragonHornsVisible"], false);
+        }
+        for item in [
+            json!({"slotId":"cos","itemId":"minimax","unlockDoulong":true}),
+            json!({"slotId":"cos","itemId":"doulong"}),
+        ] {
+            s.prefs
+                .change(dir.path(), "dragon-equipment", &item, true)
+                .unwrap();
+            for view in [s.snapshot(), s.pet()] {
+                assert_eq!(view["settings"]["dragonCosId"], item["itemId"]);
+                assert_eq!(view["settings"]["dragonDoulongUnlocked"], true);
+                assert_eq!(view["settings"]["dragonHornsVisible"], false);
+            }
+        }
     }
 
     #[test]

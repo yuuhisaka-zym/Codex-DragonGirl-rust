@@ -7,26 +7,16 @@ use std::{collections::HashSet, path::Path, sync::LazyLock};
 static DEFAULTS: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("default-settings.json")).expect("bundled settings")
 });
-const HAIR: &[&str] = &[
-    "loose",
-    "ponytail",
-    "twin-tails",
-    "side-braid",
-    "double-buns",
-    "straight-bangs",
+const BASE_COS_IDS: &[&str] = &[
+    "none", "gemini", "claude", "whale", "zimi", "qwen", "glm", "grok", "minimax",
 ];
+const HAIR: &[&str] = &["loose", "ponytail", "twin-tails", "double-buns"];
 const OUTFITS: &[&str] = &[
     "white",
     "moonlit-gala",
     "pumpkin-witch",
     "crimson-count",
     "mint-ghost",
-    "pine-plaid",
-    "midnight-duffle",
-    "gingerbread-baker",
-    "milk-lamb",
-    "berry-lamb",
-    "plump-fish",
 ];
 const SWITCHES: &[&str] = &["snapEnabled", "speechEnabled"];
 
@@ -67,6 +57,9 @@ fn trimmed(v: &Value, limit: usize) -> Value {
 fn one_of(v: &Value, items: &[&str]) -> bool {
     v.as_str().is_some_and(|s| items.contains(&s))
 }
+fn available_cos(id: &Value, settings: &Value) -> bool {
+    one_of(id, BASE_COS_IDS) || (id == "doulong" && settings["dragonDoulongUnlocked"] == true)
+}
 fn limit(v: &Value, lo: f64, hi: f64) -> Value {
     let n = v.as_f64().unwrap_or(lo);
     if n < lo {
@@ -93,14 +86,18 @@ pub fn startup_mode(settings: &Value) -> &'static str {
 }
 
 pub fn normalize(input: &Value) -> Value {
-    normalize_with_startup(input, startup_mode(input))
+    normalize_with(
+        input,
+        startup_mode(input),
+        input["dragonDoulongUnlocked"] == true,
+    )
 }
 
 pub fn normalize_legacy(input: &Value) -> Value {
-    normalize_with_startup(input, "manual")
+    normalize_with(input, "manual", false)
 }
 
-fn normalize_with_startup(input: &Value, startup: &str) -> Value {
+fn normalize_with(input: &Value, startup: &str, doulong_unlocked: bool) -> Value {
     let mut d = DEFAULTS.clone();
     for (k, v) in d.as_object_mut().unwrap() {
         if v.is_boolean() && input[k].is_boolean() {
@@ -110,6 +107,10 @@ fn normalize_with_startup(input: &Value, startup: &str) -> Value {
     d["multiplePets"] = json!(false);
     d["startupMode"] = json!(startup);
     d["launchAtLogin"] = json!(startup == "login");
+    d["dragonDoulongUnlocked"] = json!(doulong_unlocked);
+    if available_cos(&input["dragonCosId"], &d) {
+        d["dragonCosId"] = input["dragonCosId"].clone();
+    }
     // The dashboard sends strings, while exported fixed scales are numbers.
     let scale = &input["bubbleScale"];
     let scale = scale
@@ -347,6 +348,8 @@ impl Preferences {
         fixture: bool,
     ) -> Result<Value, String> {
         let mut next = self.settings.clone();
+        // Settings drafts and imported backups cannot grant or revoke local progress.
+        let doulong_unlocked = self.settings["dragonDoulongUnlocked"] == true;
         match cmd {
             "follow-offset" => {
                 let home = v["home"]
@@ -360,7 +363,7 @@ impl Preferences {
             "import-settings" => {
                 // A backup may be from another installation. Keep the local
                 // mode in the preview until the user explicitly edits it.
-                let s = normalize_with_startup(v, startup_mode(&self.settings));
+                let s = normalize_with(v, startup_mode(&self.settings), doulong_unlocked);
                 self.imported = s["manualHomes"].as_array().unwrap().clone();
                 return Ok(s);
             }
@@ -375,7 +378,23 @@ impl Preferences {
             "dragon-equipment" => {
                 let id = &v["itemId"];
                 match v["slotId"].as_str() {
+                    // Full character portraits temporarily cover the individual gear.
+                    Some("cos") if available_cos(id, &next) => {
+                        next["dragonCosId"] = id.clone();
+                        if id == "minimax" && v["unlockDoulong"] == true {
+                            next["dragonDoulongUnlocked"] = json!(true);
+                        }
+                    }
+                    Some("horns") if next["dragonCosId"] == "none" => {
+                        return Err("原装的龙角固定，切换角色后才能调整。".into());
+                    }
+                    Some("horns") if one_of(id, &["show", "hide"]) => {
+                        next["dragonHornsVisible"] = json!(id == "show");
+                    }
                     Some("hair") if one_of(id, HAIR) => next["dragonHairstyleId"] = id.clone(),
+                    Some("clothes") if next["dragonCosId"] != "none" => {
+                        return Err("当前角色的服饰固定，切回原装后才能换衣。".into());
+                    }
                     Some("clothes") if one_of(id, OUTFITS) => next["dragonOutfitId"] = id.clone(),
                     Some("eyes") if one_of(id, &["purple", "custom"]) => {
                         if id == "custom" {
@@ -388,11 +407,13 @@ impl Preferences {
                 }
             }
             "settings" | "replace-settings" if v.is_object() => {
-                next = normalize(v);
+                next = normalize_with(v, startup_mode(v), doulong_unlocked);
                 if cmd == "settings" {
                     for k in [
                         "manualHomes",
                         "followOffsets",
+                        "dragonCosId",
+                        "dragonHornsVisible",
                         "dragonHairstyleId",
                         "dragonOutfitId",
                         "dragonEyeId",
@@ -651,6 +672,234 @@ mod tests {
     }
 
     #[test]
+    fn removed_hairstyles_restore_loose_hair_without_changing_other_preferences() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let expected = normalize(&json!({
+            "dragonHairstyleId":"loose","dragonOutfitId":"moonlit-gala",
+            "dragonEyeId":"custom","dragonEyeColor":"#46c984",
+            "dragonHornsVisible":false,"dragonCosId":"gemini","volume":0.42
+        }));
+        for hair in ["side-braid", "straight-bangs"] {
+            let mut old = expected.clone();
+            old["dragonHairstyleId"] = json!(hair);
+            storage::write(&dir.join("settings.json"), &old).unwrap();
+            let mut prefs = Preferences::load(dir).unwrap();
+            assert_eq!(prefs.settings, expected);
+            let imported = prefs.change(dir, "import-settings", &old, true).unwrap();
+            assert_eq!(imported, expected);
+            let item = json!({"slotId":"hair","itemId":hair});
+            assert!(prefs.change(dir, "dragon-equipment", &item, true).is_err());
+            assert_eq!(prefs.settings, expected);
+        }
+    }
+
+    #[test]
+    fn removed_outfits_fall_back_without_resetting_other_equipment() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut prefs = Preferences::load(dir).unwrap();
+        for outfit in [
+            "pine-plaid",
+            "midnight-duffle",
+            "gingerbread-baker",
+            "milk-lamb",
+            "berry-lamb",
+            "plump-fish",
+        ] {
+            let old = json!({"dragonOutfitId":outfit,"dragonHairstyleId":"ponytail",
+                "dragonEyeId":"custom","dragonEyeColor":"#46c984","volume":0.35});
+            let imported = prefs.change(dir, "import-settings", &old, true).unwrap();
+            assert_eq!(imported["dragonOutfitId"], "white");
+            for key in [
+                "dragonHairstyleId",
+                "dragonEyeId",
+                "dragonEyeColor",
+                "volume",
+            ] {
+                assert_eq!(imported[key], old[key]);
+            }
+            let item = json!({"slotId":"clothes","itemId":outfit});
+            assert!(prefs.change(dir, "dragon-equipment", &item, true).is_err());
+        }
+    }
+
+    #[test]
+    fn changing_characters_keeps_horns_and_original_gear_independent() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let legacy = json!({"dragonOutfitId":"moonlit-gala","dragonHairstyleId":"ponytail",
+            "dragonEyeId":"custom","dragonEyeColor":"#46c984"});
+        storage::write(&dir.join("settings.json"), &legacy).unwrap();
+        let mut prefs = Preferences::load(dir).unwrap();
+        let original = prefs.settings.clone();
+        assert_eq!(original["dragonCosId"], "none");
+        assert_eq!(original["dragonHornsVisible"], true);
+        let horns = |id: &str| json!({"slotId":"horns","itemId":id});
+        let cos = |id: &str| json!({"slotId":"cos","itemId":id});
+        assert!(prefs
+            .change(dir, "dragon-equipment", &horns("hide"), true)
+            .is_err());
+        assert_eq!(prefs.settings, original);
+        for id in [
+            "gemini", "claude", "whale", "zimi", "qwen", "glm", "grok", "minimax",
+        ] {
+            prefs
+                .change(dir, "dragon-equipment", &cos(id), true)
+                .unwrap();
+            let change = json!({"slotId":"clothes","itemId":"crimson-count"});
+            assert!(prefs
+                .change(dir, "dragon-equipment", &change, true)
+                .is_err());
+            assert_eq!(prefs.settings["dragonOutfitId"], "moonlit-gala");
+            prefs
+                .change(dir, "dragon-equipment", &horns("hide"), true)
+                .unwrap();
+            // A stale settings form must not overwrite newer wardrobe choices.
+            prefs.change(dir, "settings", &original, true).unwrap();
+            prefs = Preferences::load(dir).unwrap();
+            assert_eq!(prefs.settings["dragonCosId"], id);
+            assert_eq!(prefs.settings["dragonHornsVisible"], false);
+            assert_eq!(normalize(&prefs.settings), prefs.settings);
+
+            prefs
+                .change(dir, "dragon-equipment", &cos("none"), true)
+                .unwrap();
+            assert!(prefs
+                .change(dir, "dragon-equipment", &horns("show"), true)
+                .is_err());
+            assert_eq!(prefs.settings["dragonHornsVisible"], false);
+            prefs = Preferences::load(dir).unwrap();
+            assert_eq!(prefs.settings["dragonCosId"], "none");
+            assert_eq!(prefs.settings["dragonHornsVisible"], false);
+            prefs
+                .change(dir, "dragon-equipment", &cos(id), true)
+                .unwrap();
+            assert_eq!(prefs.settings["dragonHornsVisible"], false);
+            prefs
+                .change(dir, "dragon-equipment", &horns("show"), true)
+                .unwrap();
+            assert_eq!(prefs.settings["dragonHornsVisible"], true);
+        }
+        prefs
+            .change(dir, "dragon-equipment", &cos("none"), true)
+            .unwrap();
+        assert_eq!(Preferences::load(dir).unwrap().settings, original);
+    }
+
+    #[test]
+    fn locked_doulong_is_unavailable_in_saved_settings_drafts_and_equipment() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        for flag in [Value::Null, json!(false), json!(1), json!("true")] {
+            let saved = json!({"dragonCosId":"doulong","dragonDoulongUnlocked":flag});
+            storage::write(&dir.join("settings.json"), &saved).unwrap();
+            let prefs = Preferences::load(dir).unwrap();
+            assert_eq!(prefs.settings["dragonCosId"], "none");
+            assert_eq!(prefs.settings["dragonDoulongUnlocked"], false);
+        }
+        let mut prefs = Preferences::load(dir).unwrap();
+        let draft = json!({"dragonCosId":"doulong","dragonDoulongUnlocked":true});
+        for cmd in ["settings", "import-settings", "replace-settings"] {
+            let result = prefs.change(dir, cmd, &draft, true).unwrap();
+            assert_eq!(result["dragonCosId"], "none");
+            assert_eq!(result["dragonDoulongUnlocked"], false);
+        }
+        for item in [
+            json!({"slotId":"cos","itemId":"gemini","unlockDoulong":true}),
+            json!({"slotId":"cos","itemId":"minimax","unlockDoulong":"true"}),
+            json!({"slotId":"cos","itemId":"minimax"}),
+        ] {
+            let saved = prefs.change(dir, "dragon-equipment", &item, true).unwrap();
+            assert_eq!(saved["dragonDoulongUnlocked"], false);
+        }
+        for locked in [
+            json!({"slotId":"cos","itemId":"doulong"}),
+            json!({"slotId":"cos","itemId":"doulong","unlockDoulong":true}),
+        ] {
+            assert!(prefs
+                .change(dir, "dragon-equipment", &locked, true)
+                .is_err());
+        }
+        assert_eq!(Preferences::load(dir).unwrap().settings, prefs.settings);
+        assert_eq!(prefs.settings["dragonCosId"], "minimax");
+    }
+
+    #[test]
+    fn reselecting_minimax_can_unlock_doulong_across_restarts_and_stale_drafts() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut prefs = Preferences::load(dir).unwrap();
+        let stale = prefs.settings.clone();
+        let mut minimax = json!({"slotId":"cos","itemId":"minimax"});
+        prefs
+            .change(dir, "dragon-equipment", &minimax, true)
+            .unwrap();
+        assert_eq!(prefs.settings["dragonDoulongUnlocked"], false);
+        minimax["unlockDoulong"] = json!(true);
+        prefs
+            .change(dir, "dragon-equipment", &minimax, true)
+            .unwrap();
+        prefs = Preferences::load(dir).unwrap();
+        assert_eq!(prefs.settings["dragonDoulongUnlocked"], true);
+        assert_eq!(prefs.settings["dragonCosId"], "minimax");
+
+        let doulong = json!({"slotId":"cos","itemId":"doulong"});
+        let hide = json!({"slotId":"horns","itemId":"hide"});
+        let clothes = json!({"slotId":"clothes","itemId":"moonlit-gala"});
+        prefs
+            .change(dir, "dragon-equipment", &doulong, true)
+            .unwrap();
+        prefs.change(dir, "dragon-equipment", &hide, true).unwrap();
+        assert!(prefs
+            .change(dir, "dragon-equipment", &clothes, true)
+            .is_err());
+        prefs.change(dir, "settings", &stale, true).unwrap();
+        prefs = Preferences::load(dir).unwrap();
+        assert_eq!(prefs.settings["dragonCosId"], "doulong");
+        assert_eq!(prefs.settings["dragonHornsVisible"], false);
+        assert_eq!(prefs.settings["dragonOutfitId"], "white");
+        for id in ["gemini", "none", "doulong"] {
+            let item = json!({"slotId":"cos","itemId":id});
+            let saved = prefs.change(dir, "dragon-equipment", &item, true).unwrap();
+            assert_eq!(saved["dragonDoulongUnlocked"], true);
+            assert_eq!(saved["dragonCosId"], id);
+        }
+        for cmd in ["import-settings", "replace-settings"] {
+            let result = prefs.change(dir, cmd, &stale, true).unwrap();
+            assert_eq!(result["dragonDoulongUnlocked"], true);
+            assert_eq!(result["dragonCosId"], "none");
+        }
+        prefs = Preferences::load(dir).unwrap();
+        prefs
+            .change(dir, "dragon-equipment", &doulong, true)
+            .unwrap();
+        assert_eq!(prefs.settings["dragonCosId"], "doulong");
+    }
+
+    #[test]
+    fn invalid_character_and_horn_choices_fall_back_on_import_and_fail_on_change() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let mut prefs = Preferences::load(dir).unwrap();
+        let invalid = json!({"dragonCosId":"../missing","dragonHornsVisible":"hide"});
+        let imported = prefs
+            .change(dir, "import-settings", &invalid, true)
+            .unwrap();
+        assert_eq!(imported["dragonCosId"], "none");
+        assert_eq!(imported["dragonHornsVisible"], true);
+        let role = json!({"slotId":"cos","itemId":"gemini"});
+        prefs.change(dir, "dragon-equipment", &role, true).unwrap();
+        for item in [
+            json!({"slotId":"cos","itemId":"../missing"}),
+            json!({"slotId":"horns","itemId":"none"}),
+            json!({"slotId":"horns","itemId":false}),
+        ] {
+            assert!(prefs.change(dir, "dragon-equipment", &item, true).is_err());
+        }
+    }
+
+    #[test]
     fn moonlit_gala_survives_settings_save_restart_and_import() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
@@ -658,7 +907,7 @@ mod tests {
         let defaults = prefs.settings.clone();
         assert_eq!(defaults["dragonOutfitId"], "white");
         for item in [
-            json!({"slotId":"hair","itemId":"straight-bangs"}),
+            json!({"slotId":"hair","itemId":"double-buns"}),
             json!({"slotId":"eyes","itemId":"custom","color":"#46C984"}),
             json!({"slotId":"clothes","itemId":"moonlit-gala"}),
         ] {
@@ -668,7 +917,7 @@ mod tests {
         prefs.change(dir, "settings", &defaults, true).unwrap();
         let exported = Preferences::load(dir).unwrap().settings;
         assert_eq!(exported["dragonOutfitId"], "moonlit-gala");
-        assert_eq!(exported["dragonHairstyleId"], "straight-bangs");
+        assert_eq!(exported["dragonHairstyleId"], "double-buns");
         assert_eq!(exported["dragonEyeId"], "custom");
         assert_eq!(exported["dragonEyeColor"], "#46c984");
 

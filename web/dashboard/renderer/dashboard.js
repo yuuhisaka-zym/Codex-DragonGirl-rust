@@ -57,7 +57,7 @@ const names = {
   error: 'dashboard.task-failed',
   question: 'dashboard.waiting-for-reply',
   approval: 'dashboard.waiting-for-approval',
-  update: 'dashboard.original-update',
+  update: 'dashboard.rust-update',
   quota: 'dashboard.quota-alert',
 };
 // 所有用户或日志文本以 textContent 创建，避免注入 HTML。
@@ -218,6 +218,7 @@ function syncLedgerActivity() {
 function switchTab(tab) {
   if (!Object.hasOwn(pageTitles, tab)) return;
   if (tab !== 'settings') soundLibrary?.stopPreview();
+  if (activeTab === 'dragon-config' && tab !== activeTab) companionConfig.showSlot(null);
   closeSelects();
   activeTab = tab;
   hideChartTooltip();
@@ -736,11 +737,13 @@ function updateSelect(selector, values, first) {
   }
   syncSelects(select.parentElement);
 }
-// 外部更新图片时保留尚未提交的自定义图片草稿。
+// 换装即时保存，避免之后提交系统设置时把旧搭配写回去。
 function syncCharacterDraft(previous, current) {
   if (!draft || replaceSettings || !previous || !current) return;
-  if (draft.characterAsset !== previous.characterAsset) return;
-  draft.characterAsset = current.characterAsset;
+  for (const key of ['characterAsset', 'dragonHairstyleId', 'dragonOutfitId', 'dragonEyeId',
+    'dragonEyeColor', 'dragonCosId', 'dragonHornsVisible']) {
+    if (draft[key] === previous[key]) draft[key] = current[key];
+  }
 }
 
 // 桌面后台推送同步已保存的角色，表单中正在编辑的设置继续保留。
@@ -1160,6 +1163,8 @@ function readDraft() {
       draft[key] = DEFAULT_BUBBLE_TEMPLATE;
     else draft[key] = field.value;
   }
+  // 解锁进度只跟随本机保存结果，旧草稿、导入和恢复默认值都不能更改它。
+  draft.dragonDoulongUnlocked = state.settings.dragonDoulongUnlocked === true;
   return draft;
 }
 // 所有事件分别选择库中的任意音效，暂时缺失的片段也保留其原编号。
@@ -1384,7 +1389,7 @@ async function start() {
   // 仅展示当前系统可执行的窗口跟随和启动选项。
   for (const row of document.querySelectorAll('[data-native-desktop]')) row.hidden = !state.nativeDesktop;
   $('#startup-setting').hidden = !state.startupSupported;
-  $('#app-version').textContent = `v${state.appVersion}`;
+  $('#app-version').textContent = `Rust v${state.appVersion}`;
   changelog = new ChangelogView($('#changelog'), state.appVersion, bridge.command);
   resetTracker = new ResetTrackerView($('#reset-tracker'), call, reportingZone(), state.resetReminders);
   bridge.onResetTracker((snapshot) => resetTracker.receive(snapshot));
@@ -1401,8 +1406,10 @@ async function start() {
     },
     // 换装独立保存，偏好页里还没提交的表单草稿不随之重置。
     saveGear: async (selection) => {
-      state.settings = await call('dragon-equipment', selection);
-      return state.settings;
+      const settings = await call('dragon-equipment', selection);
+      syncCharacterDraft(state.settings, settings);
+      state.settings = settings;
+      return settings;
     },
     toast,
   });

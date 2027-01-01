@@ -2,14 +2,19 @@
 // Electron checkout. The checkout is read-only, no source code is executed.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { localWardrobeFile } from './wardrobe.mjs';
 
 const root = path.resolve(import.meta.dirname,'..');
 const original = path.resolve(process.argv[2] || path.join(root,'../Codex-DragonGirl'));
 const target = path.join(root,'web/dashboard');
 const check = process.argv.includes('--check');
 const modulePaths = new Set(['renderer/dashboard.js']);
+// The release backend, history and update dialog belong to this distribution.
+const localModules = new Set(['shared/releases.js','shared/release-dates.js',
+  'renderer/changelog.js','renderer/app-updates.js','renderer/release-notes.js']);
 const read = file => readFileSync(path.join(original,'src',file),'utf8').replaceAll('\r\n','\n');
 function emit(file, data) {
+  if (localWardrobeFile(file)) return;
   const dest = path.join(target,file);
   if (check) {
     if (readFileSync(dest,'utf8').replaceAll('\r\n','\n') !== data)
@@ -35,7 +40,7 @@ html = substitute(html,'</head>', '<link rel="stylesheet" href="platform.css" />
 html = substitute(html,'src="dashboard.js"', 'src="bridge.js"');
 html = substitute(html,'<p data-i18n="ui.resize-the-companion-and-keep-the-bubble"></p>',
   '<p>保存后调整角色和气泡大小。右键龙娘也可立即切换大小。</p>');
-html = substitute(html,'<button id="changelog-github"', '<button type="button" id="check-upstream">检查上游版本</button>\n          <button id="changelog-github"');
+html = substitute(html,'<button id="changelog-github"', '<button type="button" id="check-rust-release">检查 Rust 版更新</button>\n          <button id="changelog-github"');
 function addUpdateSwitch(after, id, name, hint = id + '-hint') {
   const anchor = html.indexOf(`id="${after}"`);
   const close = '\n                  </div>';
@@ -59,6 +64,7 @@ addUpdateSwitch('reset-reminders', 'update-notifications', 'updateNotifications'
 emit('index.html',html);
 
 for (const filename of modulePaths) {
+  if (localModules.has(filename)) continue;
   if (!/^(renderer|shared)\/[\w-]+\.js$/.test(filename))
     throw new Error('拒绝打包管理页以外的文件 ' + filename);
   let data = read(filename);
@@ -68,8 +74,10 @@ for (const filename of modulePaths) {
     modulePaths.add(path.posix.join(path.posix.dirname(filename), dependency));
   }
   if (filename === 'renderer/dashboard.js') {
+    data = substitute(data, "  $('#app-version').textContent = `v${state.appVersion}`;",
+      "  $('#app-version').textContent = `Rust v${state.appVersion}`;");
     data = substitute(data, "  quota: 'dashboard.quota-alert',",
-      "  update: 'dashboard.original-update',\n  quota: 'dashboard.quota-alert',");
+      "  update: 'dashboard.rust-update',\n  quota: 'dashboard.quota-alert',");
     data = substitute(data, 'dashboard.all-nine-built-in-sounds-are-ready', 'dashboard.built-in-sounds-ready');
     // The Rust bridge routes queued menu checks after the page binds its controls.
     data = substitute(data, '\nstart().catch(', '\nawait start().catch(');

@@ -7,7 +7,7 @@ const root = path.resolve(__dirname,'..');
 const web = path.join(root,'web');
 const config = JSON.parse(fs.readFileSync(path.join(root,'tauri.conf.json'),'utf8'));
 const defaults = require('../src/default-settings.json');
-const current = '1.10.7';
+const current = config.version;
 const origin = 'http://tauri.localhost';
 const importedHome = '/example/imported-profile';
 const available = {status:'available', current, error:'',
@@ -15,17 +15,20 @@ const available = {status:'available', current, error:'',
 
 // Only the IPC boundary is mocked. Load the real dashboard, styles, audio and
 // portrait assets from web/ and observe the values the form actually submits.
-function installFixture({settings, shellVersion, importedHome, current, available}) {
+function installFixture({settings, importedHome, current, available}) {
   const listeners = new Map();
+  const saved = sessionStorage.getItem('fixture-settings');
+  if (saved) settings = JSON.parse(saved);
   const usage = {total:150, input:100, output:50, cached:10, reasoning:0, requests:1,
     coverage:1, pricedTokens:150, cost:0.001, daily:{}, models:{}, threads:[], unpriced:[]};
   const sample = window.sample = {
-    settings, shellVersion, appVersion:current, systemZone:'UTC', nativeDesktop:true, startupSupported:true,
+    settings, appVersion:current, systemZone:'UTC', nativeDesktop:true, startupSupported:true,
     appearance:{scale:1}, today:{...usage, homes:{demo:150}}, summary:usage,
     instances:[{id:'demo', name:'示例', home:'/example/demo', origin:'manual',
       quota:{capturedAt:Date.now(), buckets:[{plan:'plus', windows:[{minutes:300, remaining:73}]}]}}],
   };
   window.calls = [];
+  window.gearRequests = [];
   window.menuPending = 'cached';
   window.cachedUpdate = available;
   window.deliver = (channel,payload) => listeners.get(channel)?.({payload:structuredClone(payload)});
@@ -53,9 +56,16 @@ function installFixture({settings, shellVersion, importedHome, current, availabl
           return pending;
         }
         case 'dragon-equipment': {
-          const field = {hair:'dragonHairstyleId', clothes:'dragonOutfitId'}[value.slotId];
+          window.gearRequests.push(value);
+          if (window.delayNextGear) {
+            window.delayNextGear = false;
+            await new Promise(resolve => { window.resumeGear = resolve; });
+          }
+          const field = {hair:'dragonHairstyleId', clothes:'dragonOutfitId',
+            cos:'dragonCosId', horns:'dragonHornsVisible'}[value.slotId];
           if (!field) break;
-          sample.settings[field] = value.itemId;
+          if (value.unlockDoulong === true) sample.settings.dragonDoulongUnlocked = true;
+          sample.settings[field] = value.slotId === 'horns' ? value.itemId === 'show' : value.itemId;
           return structuredClone(sample.settings);
         }
         case 'import-settings': return {...structuredClone(sample.settings),
@@ -122,7 +132,7 @@ async function run(browser) {
     }
     return route.fulfill({path:file,headers:{'Content-Security-Policy':config.app.security.csp}});
   });
-  await page.addInitScript(installFixture, {settings:defaults, shellVersion:config.version, importedHome, current, available});
+  await page.addInitScript(installFixture, {settings:defaults, importedHome, current, available});
   const pushScale = scale => page.evaluate(scale => {
     window.sample.appearance.scale = scale;
     window.deliver('snapshot',window.sample);
@@ -156,8 +166,7 @@ async function run(browser) {
     await page.locator('#update-close').click();
     assert.equal(await page.locator('#changelog').isVisible(),false);
     assert.deepEqual(await remoteCalls(),[]);
-    assert.equal(await page.locator('#app-version').getAttribute('data-shell'),config.version);
-    assert.equal(await page.locator('#app-version').getAttribute('title'),'Rust ' + config.version + ' · 上游基线 ' + current);
+    assert.equal(await page.locator('#app-version').innerText(),'Rust v' + current);
     assert.match(await page.locator('#accounts').innerText(), /73%/);
     await tab('usage');
     await page.waitForSelector('#export-json:enabled',{state:'attached'});
@@ -165,25 +174,130 @@ async function run(browser) {
     await tab('dragon-config');
     await page.waitForSelector('#dragon-config-portrait[data-hairstyle="loose"]');
     await page.locator('[data-slot="hair"]').click();
+    assert.deepEqual(await page.locator('button.dragon-gear-option').evaluateAll(tiles =>
+      tiles.map(tile => tile.dataset.item)), ['loose','ponytail','twin-tails','double-buns']);
     await page.locator('button.dragon-gear-option').nth(1).click();
     await page.waitForSelector('#dragon-config-portrait[data-hairstyle="ponytail"]');
     assert.equal(await page.locator('#dragon-config-portrait').getAttribute('data-outfit'),'white');
     await page.locator('[data-slot="clothes"]').click();
     const outfits = page.locator('button.dragon-gear-option');
-    assert.equal(await outfits.count(),11);
-    assert.equal(await outfits.nth(1).textContent(),'星月礼服');
+    assert.deepEqual(await outfits.allTextContents(),['GPT白衣','星月礼服','南瓜小魔女','绯月小伯爵','薄荷小幽灵']);
     await outfits.nth(2).click();
     await page.waitForSelector('#dragon-config-portrait[data-outfit="pumpkin-witch"]');
     await outfits.nth(1).click();
     await page.waitForSelector('#dragon-config-portrait[data-hairstyle="ponytail"][data-outfit="moonlit-gala"]');
     await checkWardrobeColors(page);
+    assert.deepEqual(await page.locator('#dragon-equipment-left .dragon-slot').allTextContents(),
+      ['龙角','角色','瞳孔']);
+    const slot = id => page.locator('.dragon-slot[data-slot="'+id+'"]').click();
+    const item = id => page.locator('.dragon-gear-option[data-item="'+id+'"]');
+    const preview = (cos, horns) => page.waitForSelector('#dragon-config-portrait[data-cos="'+cos+'"][data-horns="'+horns+'"]');
+    const topPixels = () => page.locator('#dragon-config-portrait').evaluate(canvas => {
+      const pixels = canvas.getContext('2d').getImageData(0,0,canvas.width,480).data;
+      let count = 0;
+      for (let i=3;i<pixels.length;i+=4) if (pixels[i] > 128) count++;
+      return count;
+    });
+    await slot('cos');
+    const roles = ['none','gemini','claude','whale','zimi','qwen','glm','grok','minimax'];
+    const roleIds = () => outfits.evaluateAll(tiles => tiles.map(tile => tile.dataset.item));
+    const unlockRequests = () => page.evaluate(() => window.gearRequests.filter(request => request.unlockDoulong));
+    assert.equal(defaults.dragonDoulongUnlocked,false);
+    assert.deepEqual(await roleIds(),roles);
+    assert.equal(await item('none').innerText(),'原装');
+    assert.equal(await item('zimi').innerText(),'KIMI');
+    assert.equal(await item('grok').innerText(),'Grok');
+    // Trying every costume in the wrong order must leave the secret role hidden.
+    const clothes = page.locator('[data-slot="clothes"]');
+    for (const role of ['claude','gemini',...roles.slice(3)]) {
+      await item(role).click();
+      await preview(role,'show');
+      assert.equal(await clothes.isDisabled(),true);
+      assert.equal(await clothes.textContent(),'固定服饰');
+      await clothes.evaluate(button => button.click());
+      assert.equal(await item(role).getAttribute('aria-pressed'),'true');
+    }
+    assert.deepEqual(await roleIds(),roles);
+    // Both selecting the original and leaving the role picker break the sequence.
+    for (const interrupt of ['none','horns']) {
+      await item('gemini').click();
+      await item('claude').click();
+      if (interrupt === 'none') await item('none').click();
+      else {
+        await slot('horns');
+        await slot('cos');
+      }
+      for (const role of roles.slice(3)) await item(role).click();
+      await preview('minimax','show');
+      assert.deepEqual(await roleIds(),roles);
+    }
+    // Start with Gemini already selected and keep the first save in flight
+    // while the user clicks the other cards, including the final MiniMax.
+    await item('gemini').click();
+    await preview('gemini','show');
+    await slot('horns');
+    await slot('cos');
+    assert.equal(await item('gemini').getAttribute('aria-pressed'),'true');
+    await page.evaluate(() => { window.delayNextGear = true; });
+    await item('gemini').click();
+    await item('claude').click();
+    await page.waitForFunction(() => !!window.resumeGear);
+    for (const role of roles.slice(3,-1)) await item(role).click();
+    assert.deepEqual(await unlockRequests(),[]);
+    assert.deepEqual(await roleIds(),roles);
+    await item('minimax').click();
+    await page.evaluate(() => window.resumeGear());
+    await preview('minimax','show');
+    assert.deepEqual(await unlockRequests(),[
+      {characterId:'dragon',slotId:'cos',itemId:'minimax',unlockDoulong:true},
+    ]);
+    assert.equal(await page.locator('#toast').textContent(),'隐藏角色「豆龙」已解锁！');
+    assert.deepEqual(await roleIds(),[...roles,'doulong']);
+    assert.equal(await item('doulong').innerText(),'豆龙');
+    assert.ok(await item('doulong').evaluate(tile => {
+      const box = tile.getBoundingClientRect(), row = tile.parentElement.getBoundingClientRect();
+      return box.left >= row.left - 1 && box.right <= row.right + 1;
+    }), '新解锁的角色应完整显示在角色栏中');
+    assert.equal(await item('minimax').getAttribute('aria-pressed'),'true');
+    await item('minimax').press('Home');
+    await item('none').press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await preview('gemini','show');
+    const withHorns = await topPixels();
+    await slot('horns');
+    await item('hide').click();
+    await preview('gemini','hide');
+    assert.ok(await topPixels() < withHorns, '隐藏龙角后，预览顶部的非透明像素应减少');
+    await slot('hair');
+    assert.equal(await page.locator('.dragon-restore').innerText(),'切回原装');
+    await page.locator('.dragon-restore').click();
+    await preview('none','show');
+    const horns = page.locator('[data-slot="horns"]');
+    assert.equal(await horns.isDisabled(),true);
+    await horns.evaluate(button => button.click());
+    assert.equal(await item('hide').count(),0);
+    assert.equal(await page.locator('[data-slot="clothes"]').isEnabled(),true);
+    assert.equal(await item('ponytail').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#dragon-config-portrait').getAttribute('data-outfit'),'moonlit-gala');
+    await slot('cos');
+    await item('glm').click();
+    await preview('glm','hide');
+    assert.equal(await horns.isEnabled(),true);
+    await slot('horns');
+    await item('show').click();
+    await preview('glm','show');
     await tab('reset-tracker');
     await page.waitForSelector('#reset-tracker:not([hidden])');
     await tab('changelog');
     await page.waitForSelector('#release-timeline li');
-    await page.locator('#check-upstream').click();
-    await page.waitForSelector('#check-upstream:enabled');
-    assert.equal(await page.locator('#check-upstream').textContent(),'重新检查');
+    assert.equal(await page.locator('.release-current .release-version').textContent(),'v' + current);
+    assert.deepEqual(await page.locator('#release-timeline .release-version').allTextContents(),
+      ['v1.0.3','v1.0.2','v1.0.1','v1.0.0']);
+    // A failed cached check keeps its retry label when reopening the tab.
+    assert.equal(await page.locator('#check-rust-release').textContent(),'重新检查');
+    await page.locator('#check-rust-release').click();
+    await page.waitForSelector('#check-rust-release:enabled');
+    assert.equal(await page.locator('#check-rust-release').textContent(),'重新检查');
     await tab('settings');
     const mode = defaults.mode === 'follow' ? 'desktop' : 'follow';
     await page.evaluate(mode => {
@@ -209,6 +323,9 @@ async function run(browser) {
     const submitted = await page.evaluate(() => window.sample);
     assert.equal(submitted.settings.dragonHairstyleId,'ponytail');
     assert.equal(submitted.settings.dragonOutfitId,'moonlit-gala');
+    assert.equal(submitted.settings.dragonCosId,'glm');
+    assert.equal(submitted.settings.dragonDoulongUnlocked,true);
+    assert.equal(submitted.settings.dragonHornsVisible,true);
     assert.equal(submitted.settings.mode,mode);
     assert.equal(submitted.settings.showComposerUsage,true);
     await page.evaluate(() => window.deliver('snapshot',{...window.sample,composerStatus:'paused'}));
@@ -271,14 +388,14 @@ async function run(browser) {
     const before = await checks();
     await requestUpdate('check',{status:'current', current, release:null, error:''});
     await page.waitForSelector('#changelog:not([hidden])');
-    await page.waitForFunction(() => document.getElementById('check-upstream').textContent === '已是最新版本');
+    await page.waitForFunction(() => document.getElementById('check-rust-release').textContent === '已是最新版本');
     assert.equal(await checks(),before+1);
     const publishVersion = state => page.evaluate(update => window.deliver('version',update), state);
-    const checkButton = page.locator('#check-upstream');
+    const checkButton = page.locator('#check-rust-release');
     await publishVersion({status:'checking', current, release:null, error:''});
     assert.equal(await checkButton.textContent(),'正在检查…');
     await publishVersion(available);
-    assert.equal(await checkButton.textContent(),'检查上游版本');
+    assert.equal(await checkButton.textContent(),'检查 Rust 版更新');
     assert.equal(await page.locator('#app-update-button').isVisible(),true);
     assert.equal(await page.locator('#app-update-dialog').isVisible(),false);
     await publishVersion({...available, error:'模拟网络错误'});
@@ -287,8 +404,33 @@ async function run(browser) {
     await requestUpdate('check',available);
     await page.waitForSelector('#app-update-dialog[open]');
     assert.equal(await page.locator('#update-next').innerText(),'v2.0.0');
+    assert.equal(await page.locator('#update-current').innerText(),'当前 v' + current);
+    assert.match(await page.locator('#update-heading').innerText(),/Rust/);
+    assert.match(await page.locator('#update-message').innerText(),/Rust.*正式版/);
     assert.equal(await checks(),before+2);
     await page.locator('#update-close').click();
+    // Reopen the dashboard with only the settings that the mock backend saved.
+    await page.evaluate(() => sessionStorage.setItem('fixture-settings',JSON.stringify(window.sample.settings)));
+    await page.reload();
+    await page.locator('#update-close').click();
+    await tab('dragon-config');
+    await preview('glm','show');
+    await slot('cos');
+    assert.deepEqual(await roleIds(),[...roles,'doulong']);
+    await item('doulong').click();
+    await preview('doulong','show');
+    assert.equal(await item('doulong').getAttribute('aria-pressed'),'true');
+    assert.equal(await clothes.isDisabled(),true);
+    assert.equal(await clothes.textContent(),'固定服饰');
+    const doulongWithHorns = await topPixels();
+    await slot('horns');
+    await item('hide').click();
+    await preview('doulong','hide');
+    assert.ok(await topPixels() < doulongWithHorns, '隐藏豆龙龙角后，预览顶部的非透明像素应减少');
+    await item('show').click();
+    await preview('doulong','show');
+    assert.equal(await topPixels(),doulongWithHorns);
+    assert.deepEqual(await unlockRequests(),[]);
     await page.evaluate(() => window.deliver('backend-error','隔离测试断开'));
     assert.match(await page.locator('#dashboard-offline').innerText(),/隔离测试断开/);
     assert.deepEqual(errors,[]);

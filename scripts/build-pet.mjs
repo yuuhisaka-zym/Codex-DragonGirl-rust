@@ -5,6 +5,7 @@ import { dirname, posix, resolve } from 'node:path';
 import { patchDraw } from './draw-patches.mjs';
 import { patchPrayer } from './prayer-patches.mjs';
 import { patchRender } from './render-patches.mjs';
+import { keepWardrobeNames, includeAsset, localWardrobeFile } from './wardrobe.mjs';
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(process.argv.slice(2).find(arg => arg !== '--check') || resolve(root, '../Codex-DragonGirl'));
 const check = process.argv.includes('--check');
@@ -14,29 +15,23 @@ const files = new Map();
 function copyDir(folder, pattern) {
   for (const name of readdirSync(resolve(source, folder), {recursive:true})) {
     const path = folder + '/' + name.replaceAll('\\','/');
-    if (pattern.test(path)) files.set(path, readFileSync(resolve(source,path)));
+    if (pattern.test(path) && includeAsset(path)) files.set(path, readFileSync(resolve(source,path)));
   }
 }
 copyDir('assets/characters', /^assets\/characters\/(?:codex-dragon-girl[\w-]*\.png|codex-dragon-girl-prayer-eyes\.webp|avatars\/dragon\.webp|dragon-gear\/[\w/-]+\.webp|white-art\/original\/[\w-]+\.webp)$/);
 copyDir('assets/audio', /\/[0-9a-f]{32}\.(?:mp3|wav)$/);
-let locale = text('locales/zh-CN.json');
-function addLocaleBefore(key, messages) {
-  const next = `    "${key}":`;
-  locale = replace(locale, next, messages + '\n' + next);
+// Import character content without replacing Rust release history or controls.
+const locale = JSON.parse(text('locales/zh-CN.json'));
+const installed = readFileSync(resolve(root,'web/locales/zh-CN.js'),'utf8');
+const local = JSON.parse(installed.replace(/^export default /,'').replace(/;\s*$/,''));
+locale.releases = local.releases;
+keepWardrobeNames(locale.messages, local.messages);
+for (const [key, value] of Object.entries(local.messages)) {
+  if (/^(app-updates\.|changelog\.|ui\.(startup-update|update-|software-update|new-version|checks-every-2-60|github-release|view-software|close-the-update)|dashboard\.(rust-update|built-in-sounds-ready)|audio-library\.update-alert)/.test(key))
+    locale.messages[key] = value;
 }
-addLocaleBefore('ui.companion-per-instance', `    "ui.startup-update-reminder": "自动检查原版更新",
-    "ui.startup-update-hint": "启动时检查原版的最新正式版本，运行期间定时检查。恢复运行或重新联网后，会补报错过的更新。",`);
-addLocaleBefore('ui.sound-library', `    "ui.update-sound": "原版更新提示音",
-    "ui.update-sound-hint": "原版更新气泡出现时播放提示音。免打扰期间发现的更新，等免打扰结束后再提醒。",`);
-addLocaleBefore('ui.subagent-completion-alerts', `    "ui.update-notifications": "原版更新提醒",
-    "ui.update-notifications-hint": "发现新版本时弹出气泡，点击可查看更新日志。关闭后不再弹出气泡或播放提示音，自动检查和手动检查仍可使用。",`);
-addLocaleBefore('dashboard.quota-alert', `    "dashboard.original-update": "原版更新",`);
-addLocaleBefore('audio-library.rubber-duck', `    "audio-library.update-alert": "更新提示",`);
-locale = replace(locale, '可设为 2–60 秒，独立于用量统计。', '可设为 2–60 秒，不影响用量统计或原版更新的检查频率。');
-locale = replace(locale, '"dashboard.all-nine-built-in-sounds-are-ready": "九段原声音效已就绪"',
-  '"dashboard.built-in-sounds-ready": "内置音效已就绪"');
-JSON.parse(locale);
-files.set('locales/zh-CN.js','export default ' + locale.trimEnd() + ';\n');
+delete locale.messages['dashboard.all-nine-built-in-sounds-are-ready'];
+files.set('locales/zh-CN.js','export default ' + JSON.stringify(locale, null, 2) + ';\n');
 
 function replace(code,before,after) {
   if (!code.includes(before)) throw new Error('Upstream mapping changed: ' + before);
@@ -65,13 +60,16 @@ const nativeInput = typeof bridge.onNativeGesture === 'function';`);
 
     // Only the non-white prayer animation needs these two full-size canvases.
     code = replace(code, 'let prayerRow;', 'let prayerRow, prayerVariant;');
-    code = replace(code, 'preparePrayerFrames(Number(Boolean(style.shortForelock)), tone);',
-      'prayerVariant = {row:Number(Boolean(style.shortForelock)), tone};');
+    code = code.replace(/preparePrayerFrames\(Number\(Boolean\(style\.\w+\)\), tone\);/, 'prayerVariant = {row:0, tone};');
     code = replace(code, "    prayerHalf.toggleAttribute('hidden',", `    if (progress >= .12) preparePrayerFrames(prayerVariant.row, prayerVariant.tone);
     prayerHalf.toggleAttribute('hidden',`);
     code = replace(code, '  prayerHands.hidden = true;', `  prayerHands.hidden = true;
+  character.removeAttribute('data-coding-prayer');
   // The next prayer reconstructs both layers from the active outfit.
   prayerPortrait.width = prayerHalf.width = 0;`);
+    code = replace(code, '  const from = prayerProgress;', `  // 短合掌可中途转入祷文，放手时则沿用本次光效直到淡出。
+  if (target === 1) character.toggleAttribute('data-coding-prayer', !!layout.praying);
+  const from = prayerProgress;`);
     code = replace(code, '  expressionRequest += 1;\n  activePointer = event.pointerId;\n  stage.setPointerCapture(event.pointerId);',
       '  stage.setPointerCapture(event.pointerId);\n  pressCharacter(event);\n}\n\nfunction pressCharacter(event) {\n  expressionRequest += 1;\n  activePointer = event.pointerId;');
     code = replace(code, '  bridge.onCancelled(', `  bridge.onNativeGesture?.(({phase,x,y}) => {
@@ -174,7 +172,8 @@ const nativeInput = typeof bridge.onNativeGesture === 'function';`);
     if (specifier === '../../locales/zh-CN.js') continue;
     modules.add(posix.join(posix.dirname(path),specifier));
   }
-  files.set(path,code);
+  // Walk original dependencies even for modules maintained in the Rust tree.
+  if (!localWardrobeFile(path)) files.set(path,code);
 }
 
 for (const view of ['character','bubble']) {

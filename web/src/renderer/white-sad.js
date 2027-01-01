@@ -12,7 +12,7 @@ function openAt(points, x) {
 }
 
 // 眼角下垂时同步抬起下眼睑，使泪水跟随眼形。
-function lidPose(points, x, index) {
+export function lidPose(points, x, index) {
   const [top, lash, bottom] = openAt(points, x);
   const extent = points.at(-1)[0] - points[0][0];
   const u = (x - points[0][0]) / extent;

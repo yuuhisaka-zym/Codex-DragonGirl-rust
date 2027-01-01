@@ -1,5 +1,5 @@
 // 更新检查和更新日志共用项目地址及正式版本规则。
-const RELEASE_REPOSITORY = 'InhamiRei/Codex-DragonGirl';
+const RELEASE_REPOSITORY = 'yuuhisaka-zym/Codex-DragonGirl-rust';
 export const RELEASES_URL = `https://github.com/${RELEASE_REPOSITORY}/releases`;
 export const RELEASE_API = `https://api.github.com/repos/${RELEASE_REPOSITORY}/releases`;
 export const STABLE_VERSION = /^v?(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;

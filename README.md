@@ -16,6 +16,8 @@
 
 写代码的时候，龙娘可以坐在 Codex 窗口右下角。轻点一下，查看**剩余额度或任务计时**。需要你回答问题、批准操作时，她身边会出现一封星星信封。想知道今天用了多少 Token，左击托盘图标就能看到账本。
 
+> 当前源码只检查 Rust 版更新，保留 5 套原装服饰，并新增 8 套角色和龙角开关。上方的 V1.0.3 安装包尚未包含这些改动，使用该安装包时请到 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) 查看新版。
+
 ## V1.0.3 更新
 
 - **在输入栏看用量。** 「系统设置 → 外观 → 显示输入栏 Tokens」默认关闭。开启后可在 Codex 输入栏旁看到本轮用量和当前对话的缓存命中率。龙娘只在本机对前台 Codex 窗口取样来定位输入栏，不保存或上传画面。连续采集失败后会暂停，[重新打开对话即可重试](docs/Windows.md#输入栏-tokens)。
@@ -28,13 +30,14 @@
 - **看额度，查用量。** 在管理页查看各账户的剩余额度、Token 用量、缓存命中和费用估算。任务结束后，点击当前跟随账户的完成气泡，回到对应的 Codex 窗口。
 - **提醒你处理待办。** 星星信封汇总多个 Codex 窗口的请求，点开就能看到对话名称、所属实例和等待时间。关闭提醒后，请回到 Codex 回答或批准。
 - **调整气泡与声音。** 气泡可以跟随龙娘缩放，也可以固定为 100%、125% 或 150%。等待回答和批准的两种提示音默认关闭，可在「系统设置 → 声音」分别开启。
-- **换装与互动。** 在「陪伴配置」里搭配 6 种发型、11 套服饰和瞳色。再点一下显示额度的龙娘就能看语录，第三下收起气泡。右键「动作」可预览祈祷、爱心和蛋包饭等表情。
+- **角色与换装。** 在「陪伴配置 → 角色」里选择 8 套造型，可用左侧「龙角」切换显隐。选「原装」会恢复之前的发型、服饰和瞳色，并固定显示龙角。
+- **互动。** 再点一下显示额度的龙娘就能看语录，第三下收起气泡。右键「动作」可预览祈祷、爱心和蛋包饭等表情。
 
 <p align="center">
   <img src="web/assets/characters/dragon-gear/clothes-moonlit-gala.webp" width="88" alt="星月礼服" />
-  <img src="web/assets/characters/dragon-gear/clothes-milk-lamb.webp" width="88" alt="小羊装扮" />
-  <img src="web/assets/characters/dragon-gear/clothes-gingerbread-baker.webp" width="88" alt="姜饼装扮" />
-  <img src="web/assets/characters/dragon-gear/clothes-plump-fish.webp" width="88" alt="小鱼装扮" />
+  <img src="web/assets/characters/dragon-gear/clothes-pumpkin-witch.webp" width="88" alt="南瓜小魔女" />
+  <img src="web/assets/characters/dragon-gear/clothes-crimson-count.webp" width="88" alt="绯月小伯爵" />
+  <img src="web/assets/characters/dragon-gear/clothes-mint-ghost.webp" width="88" alt="薄荷小幽灵" />
 </p>
 
 ## 下载与安装
@@ -96,9 +99,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.3-x64-
 
 安装版和便携版共用数据目录，卸载后仍保留设置与账本。Electron 版单独存放数据。账本根据本机日志整理，费用估算仅供参考。想离线体验，可在程序目录双击 `Offline-Demo.cmd`。
 
-龙娘默认在启动时和运行期间检查[原项目](https://github.com/InhamiRei/Codex-DragonGirl/releases)的最新正式版。版本号高于内置基线 `1.10.7` 时才会提醒。网络故障后会自动重试。点击气泡可直接查看缓存的更新日志。
+当前源码构建的龙娘只检查 [Rust 版 GitHub Releases](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) 的正式版。默认启动时检查，成功后每 6 小时复查。发现比本机 Rust 版本更新的正式版时，点击提醒气泡即可阅读发布说明。管理页的「更新日志」也只列出 Rust 版正式发布记录。程序不会自动下载或安装更新。
 
-「系统设置 → 外观」的「关联实例」下方可关闭「自动检查原版更新」。在「声音」中可单独关闭更新提示音、试听并更换事件音效，或在「通知与免打扰」中关闭整个更新提醒。仍可从右键菜单手动检查。程序只读取版本和发布说明，不会自动下载安装。[查看检查频率和设置说明](docs/Windows.md#上游更新提醒)
+在「系统设置 → 外观」的「关联实例」下方可关闭「自动检查 Rust 版更新」。右键龙娘或托盘图标，选择「检查 Rust 版更新」即可手动检查。在「声音」中可单独关闭「Rust 版更新提示音」，也可以在「通知与免打扰」中关闭「Rust 版更新提醒」。[查看检查频率和设置说明](docs/Windows.md#rust-版更新提醒)
 
 Rust 版单独发布，当前为 **V1.0.3**。本版使用简体中文界面，提供单龙娘和内置装扮，不含插件模块、多角色切换或自定义图片与音效导入。
 

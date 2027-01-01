@@ -13,12 +13,10 @@ export async function loadLayer(url, width = EYE_ARTWORK.width, height = EYE_ART
   return image;
 }
 
-// 只有字节完全相同的闭眼图与底图共用文件，轮廓坐标仍按实际发型读取。
+// 四种原装发型共用闭眼图和眼部底图。
 export async function loadWhiteEyelids(hair) {
   const { width, height } = EYE_ARTWORK;
-  const base = hair === 'straight-bangs' ? hair : 'loose';
-  // 同一发型的闭眼图与底图始终成对加载。
-  const url = suffix => new URL(`original/${base}-${suffix}.webp`, root);
+  const url = suffix => new URL(`original/loose-${suffix}.webp`, root);
   const [whiteBlink, whiteBlinkClean, whiteBlinkShape] = await Promise.all([
     loadLayer(url('blink'), width, height), loadLayer(url('clean'), width, height), loadWhiteEyeShape(hair),
   ]);

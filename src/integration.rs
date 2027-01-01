@@ -594,13 +594,13 @@ fn check_version_menu(app: &AppHandle) -> bool {
     let Some(page) = app.get_webview_window("dashboard") else {
         return false;
     };
-    if on_ui(app, |d| d.select_menu(crate::menu::CHECK_UPSTREAM)).is_none() {
+    if on_ui(app, |d| d.select_menu(crate::menu::CHECK_RUST_RELEASE)).is_none() {
         return false;
     }
     for _ in 0..50 {
         let _ = page.eval(
             r##"if (!document.getElementById('changelog').hidden &&
-            document.getElementById('check-upstream').textContent === '重新检查' &&
+            document.getElementById('check-rust-release').textContent === '重新检查' &&
             document.getElementById('toast').textContent.includes('GitHub')) {
             window.__TAURI__.core.invoke('check_view', {report:{versionCheck:true}});
         }"##,
@@ -1067,7 +1067,7 @@ pub fn start(app: AppHandle, dir: &Path) {
     let _ = fs::write(&log, "{}");
     app.manage(Report::default());
     // Exercise a first click before the dashboard has registered its listeners.
-    views::check_upstream(&app);
+    views::check_rust_release(&app);
     thread::spawn(move || {
         for tick in 0..90 {
             thread::sleep(Duration::from_millis(250));

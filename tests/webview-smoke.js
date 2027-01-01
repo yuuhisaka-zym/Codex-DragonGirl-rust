@@ -22,7 +22,11 @@
     if (label === 'dashboard') {
       step='menu-update-cold';
       await until(() => $('#changelog') && !$('#changelog').hidden &&
-        $('#check-upstream').textContent === '重新检查' && $('#toast').textContent.includes('GitHub'),step);
+        $('#check-rust-release').textContent === '重新检查' && $('#toast').textContent.includes('GitHub'),step);
+      const version = (await invoke('backend',{method:'snapshot',params:{}})).appVersion;
+      if ($('#app-version').textContent !== 'Rust v' + version ||
+          $('.release-current .release-version')?.textContent !== 'v' + version)
+        throw new Error('Rust version or offline release history mismatch');
       $('[data-tab="overview"]').click();
       step='overview';
       await until(() => $('#metrics .metric') && $('#accounts').textContent.includes('73%'),step);
@@ -33,14 +37,34 @@
       $('[data-tab="dragon-config"]').click();
       await until(() => $('#dragon-config-portrait[data-hairstyle="loose"]'),step);
       $('[data-slot="hair"]').click();
+      if (document.querySelectorAll('button.dragon-gear-option').length !== 4) throw new Error('hair list');
       document.querySelectorAll('button.dragon-gear-option')[1].click();
       await until(() => $('#dragon-config-portrait[data-hairstyle="ponytail"]'),step);
       step='moonlit-gala';
       $('[data-slot="clothes"]').click();
       const clothes = document.querySelectorAll('button.dragon-gear-option');
-      if (clothes.length !== 11 || clothes[1].textContent.trim() !== '星月礼服') throw new Error('outfit list');
+      if (clothes.length !== 5 || clothes[1].textContent.trim() !== '星月礼服') throw new Error('outfit list');
       clothes[1].click();
       await until(() => $('#dragon-config-portrait[data-hairstyle="ponytail"][data-outfit="moonlit-gala"]'),step);
+      step='role-and-horns';
+      if (!$('[data-slot="horns"]').disabled) throw new Error('original horns must be fixed');
+      $('[data-slot="cos"]').click();
+      if (document.querySelectorAll('button.dragon-gear-option').length !== 9) throw new Error('role list');
+      if ($('.dragon-gear-option[data-item="zimi"]').textContent !== 'KIMI' ||
+          $('.dragon-gear-option[data-item="grok"]').textContent !== 'Grok') throw new Error('role labels');
+      const roleTile = id => $('.dragon-gear-option[data-item="' + id + '"]');
+      for (const id of ['gemini','claude','whale','zimi','qwen','glm','grok','minimax']) {
+        if (roleTile('doulong')) throw new Error('hidden role revealed early');
+        roleTile(id).click();
+        await until(() => $('#dragon-config-portrait[data-cos="' + id + '"][data-horns="show"]'),step + '-' + id);
+      }
+      await until(() => roleTile('doulong')?.textContent.trim() === '豆龙', 'hidden role unlock');
+      roleTile('doulong').click();
+      await until(() => $('#dragon-config-portrait[data-cos="doulong"][data-horns="show"]'),step);
+      if (!$('[data-slot="clothes"]').disabled) throw new Error('unlocked role outfit');
+      $('[data-slot="horns"]').click();
+      $('.dragon-gear-option[data-item="hide"]').click();
+      await until(() => $('#dragon-config-portrait[data-cos="doulong"][data-horns="hide"]'),step);
       step='changelog';
       $('[data-tab="changelog"]').click();
       await until(() => $('#release-timeline li'),step);
@@ -74,7 +98,7 @@
       await until(() => reminder && reminder.getClientRects().length,step);
       if (!reminder.checked ||
           linkedRow.nextElementSibling !== reminder.closest('.setting-row') ||
-          reminder.labels[0].textContent !== '自动检查原版更新' || !$('#startup-update-hint').textContent)
+          reminder.labels[0].textContent !== '自动检查 Rust 版更新' || !$('#startup-update-hint').textContent)
         throw new Error('missing startup update control or incorrect position');
       reminder.click();
       if ($('#dirty-hint').dataset.dirty !== 'true') throw new Error('update setting did not mark draft dirty');
@@ -91,6 +115,8 @@
       step='update-audio';
       $('[data-settings-tab="sound"]').click();
       const sound = $('#update-sound'), notify = $('#update-notifications');
+      if (sound.labels[0].textContent !== 'Rust 版更新提示音' ||
+          notify.labels[0].textContent !== 'Rust 版更新提醒') throw new Error('wrong release controls');
       await until(() => $('#event-audio-update') && $('#sound-library-count').textContent.includes('10 段'),step);
       for (const [toggle, prior] of [[sound,approval],[notify,$('#reset-reminders')]]) {
         if (!toggle.checked || !toggle.getClientRects().length ||
@@ -138,6 +164,9 @@
       const snapshot=await invoke('backend',{method:'snapshot',params:{}});
       if (snapshot.appearance?.scale !== 0.85) throw new Error('scale not applied');
       if (snapshot.settings.dragonOutfitId !== 'moonlit-gala') throw new Error('outfit not saved');
+      if (snapshot.settings.dragonCosId !== 'doulong' || snapshot.settings.dragonDoulongUnlocked !== true ||
+          snapshot.settings.dragonHornsVisible !== false)
+        throw new Error('character settings not saved');
       step='render-default';
       const mode = $('#render-mode'), status = $('#render-status'), restart = $('#restart-pet');
       const runtime = await invoke('render_status');
@@ -224,6 +253,7 @@
       if (resized.appearance?.scale !== 0.85) throw new Error('pet scale mismatch');
       if (resized.settings.dragonOutfitId !== 'moonlit-gala') throw new Error('pet outfit mismatch');
       await until(() => $('#portrait[data-outfit="moonlit-gala"]'),'pet outfit');
+      await until(() => $('#portrait[data-cos="doulong"][data-horns="hide"]')?.whiteBlink,'pet role');
       step='update-chime';
       const {audioUrl,eventAudioId} = await import('./src/shared/audio-library.js');
       const clip = await fetch(audioUrl(eventAudioId('update',resized.settings)));

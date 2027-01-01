@@ -1,3 +1,6 @@
 /* The full-size motion canvas is a source for the expression layer.
    Keep it out of the compositor while the final image is on screen. */
 .character:has(#dragon-expression:not([hidden])) #dragon-motion { display: none; }
+
+/* 只有祈祷式编程显示紫色光粒、手心光晕和星芒。 */
+.character:not([data-coding-prayer]) .prayer-energy { display: none; }

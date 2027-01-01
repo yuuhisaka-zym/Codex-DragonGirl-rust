@@ -42,7 +42,7 @@ async function run(browser) {
     window.deliver = (name,payload) => subscriptions[name]({payload});
     window.fixture = {
       settings:{soundEnabled:false,motion:false,blinkEnabled:false,eyeTracking:false,
-        dragonOutfitId:'plump-fish',dragonHairstyleId:'straight-bangs',dragonEyeId:'custom',dragonEyeColor:'#46c984'},
+        dragonOutfitId:'crimson-count',dragonHairstyleId:'double-buns',dragonEyeId:'custom',dragonEyeColor:'#46c984'},
       usage:null,instance:{taskState:'idle'}
     };
     window.__TAURI__ = {
@@ -54,7 +54,7 @@ async function run(browser) {
     };
   });
   await page.goto(origin+'/index.html');
-  await page.waitForFunction(() => window.shape && document.querySelector('#portrait')?.dataset.outfit === 'plump-fish');
+  await page.waitForFunction(() => window.shape && document.querySelector('#portrait')?.dataset.outfit === 'crimson-count');
   const start = await page.evaluate(() => {
     const full = node => node.width === 1330 && node.height === 1182;
     return {mask:shape.mask.length, reads:fullReads,
@@ -128,7 +128,7 @@ async function run(browser) {
   assert.deepEqual(await changeOutfit('white'),whitePrayer);
   await finishPrayer();
   await page.evaluate(() => deliver('expression','prayer'));
-  assert.deepEqual(await changeOutfit('plump-fish'),first.sums);
+  assert.deepEqual(await changeOutfit('mint-ghost'),first.sums);
   await finishPrayer();
   const stats = await page.evaluate(async () => {
     const motion = './src/renderer/dragon-motion.js', faces = './src/renderer/dragon-expressions.js';

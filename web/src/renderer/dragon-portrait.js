@@ -1,10 +1,13 @@
 import { EYE_ARTWORK } from '../shared/gaze.js';
 import {
   DRAGON_BODICE_RECT, DRAGON_COWLICK_RECT, DRAGON_CROWN_HEIGHT, DRAGON_CROWN_MASK, DRAGON_FOREGROUND,
-  DRAGON_HAIRSTYLES, DRAGON_OUTFIT_HEM_Y, DRAGON_TEMPLE_RECT, dragonOutfit,
+  DRAGON_HAIRSTYLES, DRAGON_TEMPLE_RECT, dragonOutfit,
 } from '../shared/dragon-gear.js';
 import { tintIris } from '../shared/dragon-iris.js';
 import { loadLayer, loadWhiteEyelids } from './white-art.js';
+import { dragonCos, roleHornsVisible } from '../shared/dragon-cos.js';
+import { hideDragonHorns } from './dragon-horns.js';
+import { roleEyelids } from './role-eyelids.js';
 
 // 分层原画与眼区、表情和命中判定共用一套原生坐标。
 const root = new URL('../../', import.meta.url);
@@ -55,15 +58,21 @@ function sharedForeground() {
 }
 
 // 色调只影响最后两块虹膜，拖动色盘时复用同一张立绘。默认瞳色无需解析原版虹膜。
-export async function loadDragonPortrait(asset, outfit = dragonOutfit(), { preview = false } = {}) {
+export async function loadDragonPortrait(asset, outfit = dragonOutfit(), {
+  preview = false, dragonCosId, dragonHornsVisible = true,
+} = {}) {
   const hair = hairstyles.get(asset);
   if (!hair) throw new Error('未知的龙娘发型地址');
-  return cachedPortrait(hair, outfit, preview);
+  const role = dragonCos(dragonCosId);
+  const horns = roleHornsVisible(role, dragonHornsVisible);
+  const key = [role ? role.id : hair.id + '/' + outfit.id, horns, preview].join('|');
+  return cachedPortrait(key, preview, () => role
+    ? loadRolePortrait(role, horns, preview)
+    : loadOriginalPortrait(hair, outfit, preview));
 }
 
 // 正在解码的请求单独去重，只有成功的画布才进入最近三套缓存。
-function cachedPortrait(hair, outfit, preview) {
-  const key = [hair.id, outfit.id, preview].join('|');
+function cachedPortrait(key, preview, load) {
   const cached = portraits.get(key);
   if (cached) {
     portraits.delete(key);
@@ -72,8 +81,7 @@ function cachedPortrait(hair, outfit, preview) {
     return cached;
   }
   if (loadingPortraits.has(key)) return loadingPortraits.get(key);
-  const layers = loadOriginalPortrait(hair, outfit, preview);
-  const request = layers.then(canvas => {
+  const request = load().then(canvas => {
     portraits.set(key, canvas);
     trimAfterSwitch(preview);
     if (portraits.size > PORTRAIT_CACHE_SIZE) portraits.delete(portraits.keys().next().value);
@@ -93,8 +101,6 @@ function loadOriginalPortrait(style, outfit, preview) {
     style.layered ? artwork : null,
     style.layered ? sharedForeground() : artwork,
     outfit.overlay ? loadLayer(new URL(outfit.overlay, root).href) : null,
-    outfit.shortHem && style.shortForelock
-      ? loadLayer(new URL(outfit.shortHem, root).href, width, height - DRAGON_OUTFIT_HEM_Y) : null,
     outfit.replacesHairpin ? loadLayer(new URL(style.temple, root).href, patchWidth, patchHeight) : null,
     outfit.replacesBodice ? loadLayer(new URL(style.bodice, root).href, shoulderWidth, shoulderHeight) : null,
     outfit.hat ? loadLayer(new URL(DRAGON_CROWN_MASK, root).href, width, DRAGON_CROWN_HEIGHT) : null,
@@ -103,7 +109,7 @@ function loadOriginalPortrait(style, outfit, preview) {
       return null;
     }) : null,
   ]);
-  return layers.then(([rear, front, clothing, hem, temple, bodice, crown, eyelids]) => {
+  return layers.then(([rear, front, clothing, temple, bodice, crown, eyelids]) => {
     const canvas = portraitCanvas();
     const context = canvas.getContext('2d');
     // 耳侧或肩颈需要露出后发时，先恢复前发和耳朵，再从背面补入当前发型。
@@ -136,16 +142,20 @@ function loadOriginalPortrait(style, outfit, preview) {
       context.drawImage(rear, 0, 0, width, height);
       context.restore();
     }
-    // 短鬓的衣领来自独立的小图条，完整衣帽与另外五款发型共用。
-    if (hem) {
-      context.drawImage(clothing, 0, 0, width, DRAGON_OUTFIT_HEM_Y, 0, 0, width, DRAGON_OUTFIT_HEM_Y);
-      context.drawImage(hem, 0, DRAGON_OUTFIT_HEM_Y);
-    } else if (clothing) {
-      context.drawImage(clothing, 0, 0);
-    }
+    if (clothing) context.drawImage(clothing, 0, 0);
     if (eyelids) Object.assign(canvas, eyelids);
     return canvas;
   });
+}
+
+async function loadRolePortrait(role, horns, preview) {
+  const artwork = await loadLayer(new URL(role.image, root).href);
+  const canvas = portraitCanvas();
+  const context = canvas.getContext('2d');
+  context.drawImage(artwork, 0, 0);
+  if (!horns) hideDragonHorns(context, role.id);
+  if (!preview) Object.assign(canvas, roleEyelids(artwork, role.id));
+  return canvas;
 }
 
 // 在目标画布的原生尺寸绘制立绘，自选色只重绘两处虹膜区域。

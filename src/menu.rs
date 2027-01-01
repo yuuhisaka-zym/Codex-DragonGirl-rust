@@ -27,7 +27,7 @@ const FOLLOW: u32 = 7;
 const TOP: u32 = 8;
 const DIAGNOSTICS: u32 = 9;
 const QUIT: u32 = 10;
-pub(crate) const CHECK_UPSTREAM: u32 = 11;
+pub(crate) const CHECK_RUST_RELEASE: u32 = 11;
 const PREVIEW: u32 = 20;
 pub const SIZE: u32 = 40;
 const ACTIONS: [(&str, &str); 7] = [
@@ -178,8 +178,8 @@ impl Controls {
         menu.submenu("窗口选项", options, true)?;
         menu.divider()?;
         menu.item(
-            CHECK_UPSTREAM,
-            concat!("Rust v", env!("CARGO_PKG_VERSION"), " · 检查上游更新"),
+            CHECK_RUST_RELEASE,
+            concat!("检查 Rust 版更新 · v", env!("CARGO_PKG_VERSION")),
             MF_STRING,
         )?;
         menu.item(QUIT, "退出大肥龙 Rust", MF_STRING)?;
@@ -333,7 +333,7 @@ impl Desktop {
             FOLLOW => self.action("follow"),
             TOP => self.action("top"),
             DIAGNOSTICS => self.action("diagnostics"),
-            CHECK_UPSTREAM => views::check_upstream(&self.app),
+            CHECK_RUST_RELEASE => views::check_rust_release(&self.app),
             QUIT => match self.service.pause_for_quit() {
                 Ok(()) => self.app.exit(0),
                 Err(error) => unsafe {
@@ -400,11 +400,12 @@ mod tests {
                 let mut label = [0u16; 64];
                 let len = GetMenuStringW(menu.0, SHOW, Some(&mut label), MF_BYCOMMAND);
                 assert_eq!(String::from_utf16_lossy(&label[..len as usize]), "叫出龙娘");
-                assert_eq!(GetMenuItemID(menu.0, 12), CHECK_UPSTREAM);
-                let len = GetMenuStringW(menu.0, CHECK_UPSTREAM, Some(&mut label), MF_BYCOMMAND);
+                assert_eq!(GetMenuItemID(menu.0, 12), CHECK_RUST_RELEASE);
+                let len =
+                    GetMenuStringW(menu.0, CHECK_RUST_RELEASE, Some(&mut label), MF_BYCOMMAND);
                 assert_eq!(
                     String::from_utf16_lossy(&label[..len as usize]),
-                    format!("Rust v{} · 检查上游更新", env!("CARGO_PKG_VERSION"))
+                    format!("检查 Rust 版更新 · v{}", env!("CARGO_PKG_VERSION"))
                 );
                 assert_eq!(GetMenuState(menu.0, 12, MF_BYPOSITION) & MF_GRAYED.0, 0);
             }

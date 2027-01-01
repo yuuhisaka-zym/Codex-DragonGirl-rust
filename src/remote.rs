@@ -3,7 +3,7 @@
 mod releases;
 mod resets;
 
-pub(crate) use releases::version as release_number;
+pub(crate) use releases::{is_release_page, version as release_number};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use reqwest::{blocking::Client, header, redirect};
@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-pub const UPSTREAM: &str = "1.10.7";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 fn now() -> i64 {
@@ -266,7 +266,7 @@ impl Remote {
             if self.fixture {
                 self.apply_update(&Response::default(), stamp);
             } else {
-                self.update_task = Some(ReleaseJob::start("upstream-version", || {
+                self.update_task = Some(ReleaseJob::start("rust-release-check", || {
                     get(&format!("{}/latest", releases::API), releases::MIME, 15)
                 }));
             }
@@ -293,7 +293,7 @@ impl Remote {
             }
             "release-history" if !self.fixture && now() >= self.releases.history_next => {
                 let job = self.history_task.get_or_insert_with(|| {
-                    ReleaseJob::start("upstream-history", || {
+                    ReleaseJob::start("rust-release-history", || {
                         get(
                             &format!("{}?per_page=12", releases::API),
                             releases::MIME,
@@ -432,12 +432,47 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "queries the public Rust release endpoints on GitHub"]
+    fn live_rust_release_endpoints() {
+        let mut releases = releases::Releases::new();
+        let latest = get(&format!("{}/latest", releases::API), releases::MIME, 20);
+        assert_eq!(latest.status, 200);
+        releases.checked(&latest, now());
+        let data = latest.json();
+        let tag = data["tag_name"].as_str().unwrap();
+        assert_eq!(data["html_url"], format!("{}/tag/{tag}", releases::PAGE));
+        assert_eq!(releases.state["error"], "");
+        assert_eq!(
+            releases.state["status"],
+            if release_number(tag) > release_number(VERSION) {
+                "available"
+            } else {
+                "current"
+            }
+        );
+        let history = get(
+            &format!("{}?per_page=12", releases::API),
+            releases::MIME,
+            20,
+        );
+        assert_eq!(history.status, 200);
+        releases.merge_history(&history, now());
+        let items = releases.history.as_array().unwrap();
+        assert!(items.iter().any(|item| item["tag"] == tag));
+        println!(
+            "Rust {VERSION}, GitHub {tag}, status {}, history {}",
+            releases.state["status"],
+            items.len()
+        );
+    }
+
+    #[test]
     fn automatic_checks_report_only_new_stable_releases() {
         let dir = tempfile::tempdir().unwrap();
         let newer = || Response::sample(&json!({"tag_name":"v2.0.0"}));
         for (reply, expected) in [
             (newer(), 1),
-            (Response::sample(&json!({"tag_name":UPSTREAM})), 0),
+            (Response::sample(&json!({"tag_name":VERSION})), 0),
             (Response::sample(&json!({"tag_name":"1.0.1"})), 0),
             (
                 Response::sample(&json!({"tag_name":"v2.0.0","draft":true})),
@@ -489,16 +524,16 @@ mod tests {
         for (reply, expected) in [
             (Response::default(), None),
             (
-                Response::sample(&json!({"tag_name":"v1.11.0"})),
-                Some(json!("1.11.0")),
+                Response::sample(&json!({"tag_name":"v2.0.0"})),
+                Some(json!("2.0.0")),
             ),
             (Response::default(), None),
             (
-                Response::sample(&json!({"tag_name":"v1.12.0"})),
-                Some(json!("1.12.0")),
+                Response::sample(&json!({"tag_name":"v2.0.1"})),
+                Some(json!("2.0.1")),
             ),
             (
-                Response::sample(&json!({"tag_name":UPSTREAM})),
+                Response::sample(&json!({"tag_name":VERSION})),
                 Some(Value::Null),
             ),
         ] {
@@ -526,8 +561,8 @@ mod tests {
         let empty = Value::Null;
         assert_eq!(r.command("release-history", &empty).unwrap(), json!([]));
         assert_eq!(
-            r.command("open-release-history", &json!("1.10.4")).unwrap(),
-            format!("{}/tag/1.10.4", releases::PAGE)
+            r.command("open-release-history", &json!("v1.0.3")).unwrap(),
+            format!("{}/tag/v1.0.3", releases::PAGE)
         );
         assert_eq!(
             r.command("update-release", &empty).unwrap(),

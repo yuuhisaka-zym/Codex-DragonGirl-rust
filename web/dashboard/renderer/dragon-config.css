@@ -143,6 +143,56 @@
   height: 100%;
   object-fit: contain;
 }
+.dragon-slot:disabled {
+  background: var(--gear-card-surface);
+  border-color: var(--gear-slot-border);
+  box-shadow: none;
+  color: var(--gear-card-text);
+  cursor: not-allowed;
+}
+.dragon-slot[data-slot='clothes']:disabled .dragon-gear-visual img {
+  display: none;
+}
+.dragon-slot[data-slot='clothes']:disabled .dragon-gear-visual::before,
+.dragon-slot[data-slot='clothes']:disabled .dragon-gear-visual::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 2px solid currentColor;
+}
+.dragon-slot[data-slot='clothes']:disabled .dragon-gear-visual::before {
+  top: 7px;
+  width: 14px;
+  height: 12px;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+}
+.dragon-slot[data-slot='clothes']:disabled .dragon-gear-visual::after {
+  top: 19px;
+  width: 24px;
+  height: 18px;
+  border-radius: 5px;
+  background: radial-gradient(circle, currentColor 2px, transparent 2.5px);
+}
+.dragon-wardrobe[data-role-active] .dragon-slot:is([data-slot='hair'], [data-slot='eyes']) .dragon-gear-visual,
+:is(.dragon-slot[data-hidden-horns], .dragon-gear-option[data-item='hide']) .dragon-gear-visual img {
+  opacity: 0.48;
+}
+.dragon-wardrobe[data-role-active] .dragon-slot:is([data-slot='hair'], [data-slot='clothes'], [data-slot='eyes']) .dragon-slot-link,
+.dragon-slot[data-hidden-horns] .dragon-slot-link {
+  visibility: hidden;
+}
+:is(.dragon-slot[data-hidden-horns], .dragon-gear-option[data-item='hide']) .dragon-gear-visual::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--gear-card-surface);
+  transform: translateY(-50%) rotate(-45deg);
+}
 .dragon-preview {
   width: 100%;
   aspect-ratio: 1330 / 1182;
@@ -164,11 +214,32 @@
 .dragon-gear-options {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
   gap: var(--gear-option-gap);
   max-width: 730px;
   margin: 0 auto;
   padding: 3px;
+}
+.dragon-gear-options:has(.dragon-restore) {
+  min-height: 88px;
+  font-size: 13px;
+  color: var(--gear-card-text);
+}
+.dragon-restore {
+  padding: 7px 14px;
+  border: 1px solid var(--gear-highlight-border);
+  border-radius: 9px;
+  color: var(--gear-highlight-text);
+  background: var(--gear-highlight-fill);
+}
+.dragon-gear-picker[data-roles] {
+  --gear-option-width: 76px;
+  --gear-option-gap: 6px;
+}
+.dragon-gear-picker[data-roles] .dragon-gear-visual {
+  width: 56px;
+  height: 50px;
 }
 .dragon-gear-option {
   width: var(--gear-option-width);
@@ -276,6 +347,24 @@
   border: 2px solid var(--surface);
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--gear-swatch-ring);
+}
+@media (max-width: 1010px) {
+  .dragon-gear-picker[data-roles] {
+    --gear-option-width: 70px;
+    --gear-option-gap: 4px;
+  }
+}
+@media (max-height: 735px) {
+  .dragon-wardrobe {
+    padding-block: 8px;
+  }
+  .dragon-preview {
+    max-width: 338px;
+    margin: 8px auto 4px;
+  }
+  .dragon-gear-picker {
+    margin-block-start: 6px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .dragon-slot { transition: none; }

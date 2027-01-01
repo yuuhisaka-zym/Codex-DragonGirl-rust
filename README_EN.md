@@ -18,6 +18,8 @@ DragonGirl sits in the corner of your Codex window. Click her to check your **re
 
 The app runs on **Windows 10 and 11 x64**. Its interface is in **Simplified Chinese**. This guide includes the labels you’ll see on screen.
 
+> The current source checks only DragonGirl Rust releases and includes five outfits, eight character looks and a horn visibility switch. The V1.0.3 installer above predates these changes. If you use that installer, check the [Rust release page](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) for updates.
+
 ## What’s new in V1.0.3
 
 - **Check usage beside the Codex input box.** Turn on **系统设置 → 外观 → 显示输入栏 Tokens** (Settings → Appearance → Show composer tokens) to see this turn’s token count and the conversation’s cache hit rate. This option is off by default. DragonGirl samples the foreground Codex window locally to locate the input box. It never saves or uploads those images. If repeated capture failures pause the counter, reopen the conversation to retry.
@@ -27,15 +29,15 @@ The app runs on **Windows 10 and 11 x64**. Its interface is in **Simplified Chin
 ## What she can do
 
 - Drag DragonGirl to a new spot, resize her, or keep her on the desktop independently of Codex. Clicks pass through transparent areas.
-- Open **陪伴配置** (Companion setup) to mix six hairstyles, eleven outfits, and a custom eye color.
+- In **陪伴配置** (Companion setup), open **角色** (Character) to choose one of eight looks. Use **龙角** (Horns) to show or hide the horns for these looks. **原装** (Original) restores your hairstyle, outfit and eye color and always shows the horns.
 - Compare account quotas, token counts, cache hits, and estimated API costs in the dashboard.
 - Open the envelope to see pending requests across Codex windows and how long each has been waiting. Dismissing a reminder only clears it locally. Answer or approve in Codex.
 
 <p align="center">
   <img src="web/assets/characters/dragon-gear/clothes-moonlit-gala.webp" width="88" alt="Moonlit gala dress" />
-  <img src="web/assets/characters/dragon-gear/clothes-milk-lamb.webp" width="88" alt="Lamb outfit" />
-  <img src="web/assets/characters/dragon-gear/clothes-gingerbread-baker.webp" width="88" alt="Gingerbread baker outfit" />
-  <img src="web/assets/characters/dragon-gear/clothes-plump-fish.webp" width="88" alt="Fish outfit" />
+  <img src="web/assets/characters/dragon-gear/clothes-pumpkin-witch.webp" width="88" alt="Little Pumpkin Witch" />
+  <img src="web/assets/characters/dragon-gear/clothes-crimson-count.webp" width="88" alt="Crimson Moon Count" />
+  <img src="web/assets/characters/dragon-gear/clothes-mint-ghost.webp" width="88" alt="Little Mint Ghost" />
 </p>
 
 ## Download and install
@@ -113,9 +115,9 @@ The installed and portable Rust builds share settings and the SQLite ledger in `
 
 DragonGirl checks quotas through the local Codex CLI. Usage totals come from local logs, so missing history can cause them to differ from your provider’s bill. To try the app with temporary sample data, run `Offline-Demo.cmd` from the program folder.
 
-DragonGirl checks the latest stable [upstream release](https://github.com/InhamiRei/Codex-DragonGirl/releases) at startup and every six hours after a successful check. It compares that release with the bundled baseline **1.10.7** and notifies you at most once per newer version per session. Failed checks retry automatically. Click the bubble to read cached release notes. DragonGirl never downloads or installs updates automatically.
+Builds from the current source check [DragonGirl Rust releases](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) at startup and every six hours after a successful check. If the latest stable release is newer than your installed Rust version, click the reminder bubble to read its release notes. The dashboard’s **更新日志** (Changelog) lists only stable Rust releases. DragonGirl never downloads or installs updates automatically.
 
-Under **系统设置 → 外观** (Settings → Appearance), **自动检查原版更新** controls automatic checks. **声音** (Sound) lets you mute or customize the update cue. **通知与免打扰** (Notifications and quiet hours) includes a separate switch for update reminders. Manual checks remain available from the right-click menu. For new Rust installers, visit [DragonGirl Rust releases](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases).
+Under **系统设置 → 外观** (Settings → Appearance), **自动检查 Rust 版更新** controls automatic checks. To check manually, right-click DragonGirl or the tray icon and select **检查 Rust 版更新**. Under **声音** (Sound), turn off **Rust 版更新提示音** to mute the cue, or open **通知与免打扰** (Notifications and quiet hours) and turn off **Rust 版更新提醒** to disable both the bubble and the cue.
 
 ## Development
 

@@ -234,28 +234,16 @@ fn allowed(url: &str) -> bool {
     {
         return false;
     }
-    if let Some(tag) = tail.strip_prefix("github.com/InhamiRei/Codex-DragonGirl/releases/tag/") {
-        let parts: Vec<_> = tag.trim_start_matches('v').split('.').collect();
-        return parts.len() == 3
-            && parts
-                .iter()
-                .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
-    }
     if let Some(post) = tail.strip_prefix("x.com/") {
         return post.split_once("/status/").is_some_and(|(name, id)| {
             !name.is_empty() && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())
         });
     }
-    matches!(
-        tail,
-        "github.com/InhamiRei/Codex-DragonGirl/releases"
-            | "github.com/InhamiRei/Codex-DragonGirl/releases/latest"
-            | "codex-resets.com/zh-CN"
-    )
+    crate::remote::is_release_page(url) || tail == "codex-resets.com/zh-CN"
 }
 pub fn open_url(owner: HWND, url: &str) -> Result<(), String> {
     if !allowed(url) {
-        return Err("仅允许打开上游版本记录与公告来源".into());
+        return Err("仅允许打开大肥龙 Rust 发布页与公告来源".into());
     }
     let result = unsafe {
         ShellExecuteW(
@@ -297,13 +285,30 @@ mod tests {
     }
     #[test]
     fn links_are_fixed_release_pages_or_announcements() {
-        assert!(allowed(
-            "https://github.com/InhamiRei/Codex-DragonGirl/releases/tag/v1.2.3"
-        ));
+        let page = "https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases";
+        for suffix in ["", "/latest", "/tag/v1.2.3", "/tag/1.0.0"] {
+            assert!(allowed(&format!("{page}{suffix}")));
+        }
+        for suffix in [
+            "/tag/v1.0.3-rc.1",
+            "/tag/vv1.2.3",
+            "/tag/v01.2.3",
+            "/tag/v1.2.3/../../other",
+            "/download/v1.2.3/install.exe",
+            "/latest?next=bad",
+            ".evil/latest",
+        ] {
+            assert!(!allowed(&format!("{page}{suffix}")));
+        }
         assert!(allowed("https://x.com/example/status/100"));
+        assert!(allowed("https://codex-resets.com/zh-CN"));
         assert!(!allowed(
-            "https://github.com/InhamiRei/Codex-DragonGirl/releases/download/a.exe"
+            "https://github.com/InhamiRei/Codex-DragonGirl/releases/tag/v1.11.2"
         ));
+        assert!(!allowed(
+            &page.replace("github.com", "github.com.evil.test")
+        ));
+        assert!(!allowed(&page.replace("https://", "http://")));
         assert!(!allowed("https://x.com.evil.test/example/status/100"));
         assert!(!allowed("file:///local"));
     }
