@@ -347,7 +347,7 @@ fn open_dashboard(app: &AppHandle, hidden: bool, request: Option<UpdateRequest>)
             Ok(existing)
         } else {
             let display = native::cursor().and_then(Screen::near);
-            crate::rendering::configure(
+            crate::rendering::configure_audio(
                 &app,
                 WebviewWindowBuilder::new(
                     &app,

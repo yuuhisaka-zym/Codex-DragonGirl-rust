@@ -23,7 +23,8 @@ function Get-AssetNotices {
     $pattern = "(?s)sourceFile:\s*'([A-Za-z0-9_.-]+)'.*?sourceUrl:\s*'(https://raw.githubusercontent.com/[^']+)'.*?sha256:\s*'([a-f0-9]{64})'.*?localFile:\s*'([a-f0-9]{32}\.(?:wav|mp3))'"
     $records = [regex]::Matches($manifest, $pattern)
     $audio = Get-ChildItem -LiteralPath 'web/assets/audio' -File
-    if (!$origin.Success -or $records.Count -ne 9 -or $audio.Count -ne $records.Count) {
+    $clips = @(Get-ChildItem -LiteralPath 'web' -Recurse -File | Where-Object { $_.Extension -in '.mp3','.wav','.ogg','.flac','.aac','.m4a' })
+    if (!$origin.Success -or $records.Count -ne 9 -or $audio.Count -ne $records.Count -or $clips.Count -ne 10) {
         throw 'Unexpected built-in audio manifest'
     }
     '# Asset credits'

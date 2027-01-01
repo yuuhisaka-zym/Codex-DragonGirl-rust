@@ -58,6 +58,7 @@ try {
         $testSetup = Join-Path $testRoot 'TestSetup.exe'
         New-DragonInstaller $testSetup @("/DTEST_ID=$testId", "/DTEST_ROOT=$testRoot")
         & "$PSScriptRoot\Test-Installer.ps1" -Setup $testSetup -Payload $payload -TestRoot $testRoot -TestId $testId
+        & "$PSScriptRoot\Test-OneClick.ps1" -Setup $testSetup -Payload $payload -TestRoot $testRoot -TestId $testId
     }
     New-DragonInstaller $output @()
     Get-FileHash -LiteralPath $output -Algorithm SHA256

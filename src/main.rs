@@ -22,6 +22,7 @@ mod remote;
 mod rendering;
 mod startup;
 mod tasks;
+mod updater;
 mod vault;
 mod views;
 mod wait_view;
@@ -78,7 +79,7 @@ impl Prefs {
         let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
         // The first prototype persisted its left-hand default even when
         // the user only toggled a menu option. Upgrade that preset once.
-        let legacy = value.get("pass").is_some();
+        let legacy = value.as_object()?.contains_key("pass");
         let mut prefs: Self = serde_json::from_value(value).ok()?;
         if legacy && prefs.offset == [0., 1.] {
             prefs.follow = true;
@@ -578,11 +579,14 @@ fn main() {
     let integration = std::env::args().any(|a| a == "--integration-test");
     tauri::Builder::default()
         .manage(views::BubbleState::default())
+        .manage(updater::ProgressState::default())
         .invoke_handler(tauri::generate_handler![
             ready,
             feedback_shown,
             rendering::render_status,
             rendering::restart_pet,
+            updater::install_rust_update,
+            updater::rust_update_progress,
             backend::backend,
             views::desktop,
             views::bubble,
@@ -629,7 +633,20 @@ fn main() {
             } else {
                 Some(instance::Wake::new()?)
             };
-            if !fixture {
+            let settings = dir.join("prototype.json");
+            let prefs = if fixture {
+                Prefs {
+                    // The hidden offline interaction fixture needs an unobscured
+                    // hit target. Normal runs and the stack probe use user policy.
+                    top: integration,
+                    follow: !integration,
+                    ..Prefs::default()
+                }
+            } else {
+                if updater::installing(&dir) {
+                    app.handle().exit(0);
+                    return Ok(());
+                }
                 let Some(lock) = startup::desktop_lock(&dir)? else {
                     if let Some(wake) = &wake {
                         if startup::reason() == "manual"
@@ -642,12 +659,24 @@ fn main() {
                     app.handle().exit(0);
                     return Ok(());
                 };
+                let prefs = match storage::snapshot_preferences(&dir)
+                    .and_then(|()| storage::load_preferences(&settings, Prefs::decode))
+                {
+                    Ok(prefs) => prefs,
+                    Err(message) => {
+                        dialogs::startup_error(&message);
+                        app.handle().exit(1);
+                        return Ok(());
+                    }
+                };
                 if !startup::allowed(&dir) {
                     app.handle().exit(0);
                     return Ok(());
                 }
                 app.manage(lock);
-            }
+                updater::clean_downloads(&dir);
+                prefs
+            };
             // WebView2 picks its browser flags at creation. Choose them once,
             // after the instance lock, before any window can create a browser.
             let window = rendering::open_main(app.handle(), &dir, fixture)?;
@@ -665,21 +694,6 @@ fn main() {
             };
             app.manage(service.clone());
             let log = diagnostics::Log::new(&dir);
-            let settings = dir.join("prototype.json");
-            let prefs: Prefs = if fixture {
-                Prefs {
-                    // The hidden offline interaction fixture needs an unobscured
-                    // hit target. Normal runs and the stack probe use user policy.
-                    top: integration,
-                    follow: !integration,
-                    ..Prefs::default()
-                }
-            } else {
-                fs::read(&settings)
-                    .ok()
-                    .and_then(|bytes| Prefs::decode(&bytes))
-                    .unwrap_or_default()
-            };
             let controls = menu::Controls::new(app)?;
             let mut follower = Follower::default();
             follower.set_offset(prefs.offset);
@@ -747,6 +761,31 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_preferences_preserve_bad_bytes_and_propagate_read_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prototype.json");
+        let load = || storage::load_preferences(&path, Prefs::decode);
+        assert!(load().unwrap().follow);
+        fs::create_dir(&path).unwrap();
+        assert!(load().is_err());
+        fs::remove_dir(&path).unwrap();
+        let bad = br#"{"position":"invalid","desktop_topmost":true}"#;
+        fs::write(&path, bad).unwrap();
+        assert!(load().unwrap().follow);
+        assert_eq!(fs::read(&path).unwrap(), bad);
+        fs::write(&path, br#"{"position":[64,125],"desktop_topmost":true}"#).unwrap();
+        let prefs = load().unwrap();
+        assert!(prefs.top);
+        assert_eq!(prefs.position, Some([64, 125]));
+        let copy = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|p| p != &path)
+            .unwrap();
+        assert_eq!(fs::read(copy).unwrap(), bad);
+    }
 
     #[test]
     fn legacy_top_does_not_override_desktop_stacking_or_change_placement() {

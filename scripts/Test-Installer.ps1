@@ -79,6 +79,7 @@ function Set-TestStartup([string]$Value) {
 function Assert-UserFile {
     Assert-LocalItem $marker
     if ([IO.File]::ReadAllText($marker) -cne $TestId) { throw 'User file changed' }
+    if (Get-ChildItem -LiteralPath $app -Directory -Force) { throw 'Temporary install folder left behind' }
 }
 function Install-TestPackage {
     Invoke-TestSetup $Setup
@@ -145,6 +146,33 @@ try {
     $inUse = [IO.File]::Open($exe, 'Open', 'Read', 'Read')
     try { Invoke-TestSetup $Setup 4 } finally { $inUse.Dispose() }
     if ((Get-TestStartup) -cne $watch) { throw 'Cancelled upgrade lost the watcher' }
+    Assert-UserFile
+
+    # Refuse simultaneous installers before changing any files or login keys.
+    $mutex = [Threading.Mutex]::new($false, "Local\DragonGirlRustSetup-$TestId")
+    try { Invoke-TestSetup $Setup 9 } finally { $mutex.Dispose() }
+    if ((Get-TestStartup) -cne $watch) { throw 'Concurrent upgrade changed the watcher' }
+
+    # Simulate a failure halfway through committing the payload. Give the
+    # old files distinct bytes so a partial upgrade cannot pass unnoticed.
+    Set-ItemProperty -LiteralPath $entry -Name DisplayVersion -Value '0.0.0'
+    [IO.File]::WriteAllText($exe, 'Previous test executable')
+    [IO.File]::WriteAllText("$app\README.md", 'Earlier release')
+    [IO.File]::WriteAllText("$app\Offline-Demo.cmd", 'REM Earlier release')
+    $before = @{}
+    foreach ($file in ($files + 'Uninstall.exe')) {
+        $before[$file] = (Get-FileHash -LiteralPath (Join-Path $app $file) -Algorithm SHA256).Hash
+    }
+    $locked = [IO.File]::Open("$app\ASSETS.md", 'Open', 'Read', 'Read')
+    try { Invoke-TestSetup $Setup 7 } finally { $locked.Dispose() }
+    foreach ($file in $before.Keys) {
+        if ((Get-FileHash -LiteralPath (Join-Path $app $file) -Algorithm SHA256).Hash -ne $before[$file]) {
+            throw "Partial update after file lock: $file"
+        }
+    }
+    if ((Get-ItemProperty -LiteralPath $entry).DisplayVersion -ne '0.0.0' -or (Get-TestStartup) -cne $watch) {
+        throw 'Failed update changed installed version or watcher'
+    }
     Assert-UserFile
     Install-TestPackage
     if ((Get-TestStartup) -cne $watch) { throw 'Upgrade lost the watcher' }

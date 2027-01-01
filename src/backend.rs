@@ -308,6 +308,18 @@ impl Service {
             }
         }
     }
+    pub fn offers_version(&self, version: &str) -> bool {
+        !self.fixture && self.remote.lock().unwrap().offers_version(version)
+    }
+    pub fn prepare_update(&self) -> Result<(), String> {
+        let _writer = self.settings_write.lock().unwrap();
+        if self.fixture || self.stopped() || !self.ready.load(Ordering::Acquire) {
+            return Err("挂件尚未就绪，请稍后重试。".into());
+        }
+        self.flush_pending_locked()
+            .map_err(|e| format!("未能保存个人设置，已取消更新。{e}"))?;
+        Ok(())
+    }
     pub fn pause_for_quit(&self) -> Result<(), String> {
         let _writer = self.settings_write.lock().unwrap();
         let mode = settings::startup_mode(&self.state().prefs.settings);

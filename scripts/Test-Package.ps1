@@ -6,6 +6,7 @@ param(
     [switch]$RequireHost,
     [switch]$CheckIdle,
     [switch]$CheckWave,
+    [switch]$CheckLocalChime,
     [ValidateRange(0,100)][int]$Cycles = 0,
     [switch]$Measure
 )
@@ -41,6 +42,37 @@ if (!$credits.Contains('https://freesound.org/people/_natiKatz/sounds/530603/') 
 }
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum
 "Extracted $($files.Count) files ($([Math]::Round($bytes/1MB,2)) MiB)"
+
+# A quarter second of stereo PCM16 is distinct from the packaged mono chime.
+# Write only inside this run's isolated profile, before either WebView starts.
+function New-LocalChimeFixture {
+    $folder = New-Item -ItemType Directory -Path (Join-Path $test 'sounds')
+    $file = Join-Path $folder.FullName 'update.wav'
+    $rate = 44100
+    $frames = [int]($rate / 4)
+    $payload = $frames * 4
+    $writer = [IO.BinaryWriter]::new([IO.File]::Open($file, [IO.FileMode]::CreateNew))
+    try {
+        $writer.Write([Text.Encoding]::ASCII.GetBytes('RIFF'))
+        $writer.Write([int](36 + $payload))
+        $writer.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
+        $writer.Write([int]16)
+        $writer.Write([int16]1)
+        $writer.Write([int16]2)
+        $writer.Write([int]$rate)
+        $writer.Write([int]($rate * 4))
+        $writer.Write([int16]4)
+        $writer.Write([int16]16)
+        $writer.Write([Text.Encoding]::ASCII.GetBytes('data'))
+        $writer.Write([int]$payload)
+        for ($i = 0; $i -lt $frames; $i++) {
+            $phase = 2 * [Math]::PI * $i / $rate
+            $writer.Write([int16](8192 * [Math]::Sin(440 * $phase)))
+            $writer.Write([int16](8192 * [Math]::Sin(660 * $phase)))
+        }
+    } finally { $writer.Dispose() }
+}
+
 # Track renderers belonging only to this fixture, including the browser process
 # in between. Count processes, not just the HWND that hosts the bubble.
 function Get-FixtureRenderers([int]$RootId) {
@@ -95,6 +127,7 @@ try {
     # Isolate the browser storage and BroadcastChannel from running pets.
     $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $test 'WebView2'
     $env:DRAGON_RUST_TEST_DIR = $test
+    if ($CheckLocalChime) { New-LocalChimeFixture }
     $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
     & "$bin\import-legacy.exe" --help
     if ($LASTEXITCODE -ne 0) { throw 'Offline import tool failed to start' }
@@ -124,6 +157,18 @@ try {
     if ($CheckWave -and !$parsed.wave.ok) { throw "Prayer wave failed at $($parsed.wave.step)" }
     if ($p.ExitCode -ne 0 -or !$parsed.ok -or $parsed.nativeBackend -ne $true -or (Get-Item -LiteralPath $report).LastWriteTime -lt $start) {
         throw "Integration test failed, exit $($p.ExitCode)"
+    }
+    $expectedChime = if ($CheckLocalChime) {
+        @{ source = 'local'; duration = 0.25; channels = 2 }
+    } else {
+        @{ source = 'bundled'; duration = 1.8; channels = 1 }
+    }
+    foreach ($view in 'main', 'dashboard') {
+        $chime = $parsed.views.$view.chime
+        if ($chime.source -cne $expectedChime.source -or $chime.channels -ne $expectedChime.channels -or
+            [Math]::Abs([double]$chime.duration - $expectedChime.duration) -gt 0.01) {
+            throw "Expected $($expectedChime.source) update chime in $view, got $($chime | ConvertTo-Json -Compress)"
+        }
     }
     Start-Sleep -Seconds 2
     & "$PSScriptRoot\Test-Window.ps1" -Executable $exe -RequireHost:$RequireHost

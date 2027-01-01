@@ -13,7 +13,7 @@ impl Wake {
     pub fn new() -> Result<Self> {
         Self::named(w!("Local\\DragonGirlRust.Desktop.Open.v1"))
     }
-    fn named(name: PCWSTR) -> Result<Self> {
+    pub(crate) fn named(name: PCWSTR) -> Result<Self> {
         unsafe { CreateEventW(None, false, false, name).map(Self) }
     }
     pub fn pending(&self) -> bool {

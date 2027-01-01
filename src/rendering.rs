@@ -1,5 +1,7 @@
 //! A single executable owns the rendering preference. All views of a running
 //! pet must use identical WebView2 options, even after a new mode is saved.
+mod chime;
+
 use crate::storage;
 use serde_json::{json, Value};
 use std::{
@@ -22,6 +24,7 @@ struct Profile {
     args: String,
     data: Option<PathBuf>,
     settings: PathBuf,
+    chime: Option<PathBuf>,
     fixture: bool,
     restarting: AtomicBool,
 }
@@ -44,6 +47,7 @@ impl Profile {
             // GPU options. The ledger, settings and outfits stay in backend/.
             data: low.then(|| base.join("WebView2-low-memory")),
             settings,
+            chime: (!fixture).then(|| chime::path(base)),
             fixture,
             restarting: AtomicBool::new(false),
         }
@@ -71,6 +75,20 @@ pub fn configure<'a>(app: &AppHandle, builder: Builder<'a>) -> Builder<'a> {
         Some(data) => builder.data_directory(data.clone()),
         None => builder,
     }
+}
+
+// The pet and the settings preview resolve the same sound ID. Other windows
+// only have access to the packaged assets.
+pub fn configure_audio<'a>(app: &AppHandle, builder: Builder<'a>) -> Builder<'a> {
+    let builder = configure(app, builder);
+    let Some(path) = app.state::<Profile>().chime.clone() else {
+        return builder;
+    };
+    builder.on_web_resource_request(move |request, response| {
+        if request.uri().path() == "/assets/chimes/update.wav" {
+            chime::apply(&path, response);
+        }
+    })
 }
 
 pub fn open_main(
@@ -102,11 +120,17 @@ pub fn open_main(
         legacy,
     );
     profile.fixture = fixture;
+    if fixture {
+        // Only an explicitly isolated integration run may supply a test sound.
+        profile.chime = (env::args().any(|arg| arg == "--integration-test")
+            && base != app.path().app_local_data_dir()?)
+        .then(|| chime::path(base));
+    }
     if let Some(path) = &profile.data {
         std::fs::create_dir_all(path)?;
     }
     app.manage(profile);
-    Ok(configure(app, WebviewWindowBuilder::from_config(app, config)?).build()?)
+    Ok(configure_audio(app, WebviewWindowBuilder::from_config(app, config)?).build()?)
 }
 
 #[tauri::command]
@@ -121,6 +145,20 @@ pub fn render_status(window: WebviewWindow) -> Result<Value, String> {
     }))
 }
 
+pub(crate) fn reserve_restart(app: &AppHandle) -> Result<(), String> {
+    let profile = app.state::<Profile>();
+    if profile.fixture || profile.restarting.swap(true, Ordering::AcqRel) {
+        return Err("演示或测试期间、正在重启或更新时无法重复操作。".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn cancel_restart(app: &AppHandle) {
+    app.state::<Profile>()
+        .restarting
+        .store(false, Ordering::Release);
+}
+
 #[tauri::command]
 pub async fn restart_pet(window: WebviewWindow) -> Result<(), String> {
     if window.label() != "dashboard" {
@@ -128,9 +166,7 @@ pub async fn restart_pet(window: WebviewWindow) -> Result<(), String> {
     }
     let profile = window.state::<Profile>();
     profile.check_restart()?;
-    if profile.restarting.swap(true, Ordering::AcqRel) {
-        return Err("挂件正在重启".into());
-    }
+    reserve_restart(window.app_handle())?;
     // Never relaunch a launcher script, inherit a test switch, or allow the
     // webview to supply a path or arguments. Keep the parent up on spawn error.
     let result = env::current_exe().and_then(|exe| {
@@ -197,6 +233,9 @@ mod tests {
         assert!(load().low);
         let demo = Profile::load(tmp.path(), "--keep", true, false);
         assert!(!demo.low && demo.check_restart().is_err());
+        assert!(demo.chime.is_none());
+        assert_eq!(first.chime, low.chime);
+        assert_eq!(first.chime.unwrap(), tmp.path().join("sounds/update.wav"));
         storage::write(&low.settings, &json!({"renderMode":"normal"})).unwrap();
         assert!(low.check_restart().is_ok());
         assert!(!load().low);

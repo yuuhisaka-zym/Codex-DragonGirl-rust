@@ -47,10 +47,14 @@
 #update-notes li::marker { color: var(--accent-muted); }
 #update-notes h4 { margin: 8px 0 4px; font-size: 13px; font-weight: 600; }
 #update-notes h4:first-child { margin-top: 0; }
-#update-message { color: var(--text-secondary); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-#update-message:not([hidden]) { margin-top: 10px; }
-#update-message[data-error="true"] { color: var(--error-text); }
-.update-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 26px 17px; border-top: 1px solid var(--border-subtle); }
+#update-message, #update-status { color: var(--text-secondary); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; margin-top: 10px; }
+#update-status { color: var(--accent-strong); font-variant-numeric: tabular-nums; }
+#update-status[data-error="true"] { color: var(--error-text); }
+#update-progress { margin-top: 14px; width: 100%; height: 6px; display: block; border: 0; border-radius: 3px; overflow: hidden; accent-color: var(--accent); }
+#update-progress::-webkit-progress-bar { background: var(--track); }
+#update-progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
+.update-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 26px 17px; border-top: 1px solid var(--border-subtle); }
 .update-footer button { min-height: 35px; font-size: 13px; }
-#update-release { gap: 4px; color: var(--accent-muted); font-size: 12px; }
+#update-release { gap: 4px; color: var(--accent-muted); font-size: 12px; margin-right: auto; padding-inline: 0; }
 #update-primary { min-width: 103px; border-radius: 8px; }
+#update-primary[aria-busy="true"] { opacity: 1; cursor: progress; }

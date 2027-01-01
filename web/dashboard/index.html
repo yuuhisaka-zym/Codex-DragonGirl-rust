@@ -1360,11 +1360,14 @@
           <div class="update-section-heading"><h3 data-i18n="ui.what-s-new"></h3><time id="update-date"></time></div>
           <div id="update-notes" tabindex="0"></div>
         </section>
-        <p id="update-message" role="status" hidden></p>
+        <p id="update-message"></p>
+        <progress id="update-progress" data-i18n-aria-label="app-updates.downloading" hidden></progress>
+        <p id="update-status" role="status" hidden></p>
       </div>
       <footer class="update-footer">
         <button id="update-release" class="text-button" type="button"><span data-i18n="ui.github-release-page"></span> <span aria-hidden="true">↗</span></button>
-        <button id="update-primary" class="primary" type="button"></button>
+        <button id="update-later" type="button" data-i18n="app-updates.later"></button>
+        <button id="update-primary" class="primary" type="button" aria-describedby="update-message update-status"></button>
       </footer>
     </dialog>
     <!-- 历史正文与版本号由本地语言包和已筛选的 GitHub 发布数据组成。 -->

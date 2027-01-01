@@ -1,6 +1,6 @@
 {
   "productName": "大肥龙 Rust",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "identifier": "io.github.yuuhisaka-zym.dragongirl-rust",
   "build": { "frontendDist": "web" },
   "app": {

@@ -55,6 +55,17 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "项目与素材来源见 ASSETS.md"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Var pausedWatcher
+!include "OneClick.nsh"
+
+Var stage
+Var swapped
+Var restoreFailed
+
+!ifdef TEST_ID
+  !define INSTALL_MUTEX "Local\DragonGirlRustSetup-${TEST_ID}"
+!else
+  !define INSTALL_MUTEX "Local\DragonGirlRustSetup"
+!endif
 
 !macro Init PREFIX
 Function ${PREFIX}.onInit
@@ -86,6 +97,20 @@ Function DetectWebView
   ${EndIf}
 FunctionEnd
 
+; Keep the lock handle until this installer exits. Two updates must never
+; interleave file replacements or restore each other's login settings.
+Function LockInstall
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "${INSTALL_MUTEX}") p .r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+  ${OrIf} $1 == 183
+    MessageBox MB_ICONSTOP "已有安装程序正在运行，请稍后重试。" /SD IDOK
+    Call DgFailed
+    SetErrorLevel 9
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function EnsureWebView
   Call DetectWebView
   ${If} $0 != ""
@@ -100,6 +125,7 @@ Function EnsureWebView
 !endif
   ${If} $0 == ""
     MessageBox MB_ICONSTOP "未检测到 WebView2 运行时。请检查网络，或先安装微软 WebView2 运行时再重试。" /SD IDOK
+    Call DgFailed
     SetErrorLevel 3
     Abort
   ${EndIf}
@@ -123,18 +149,33 @@ Function ${PREFIX}ResumeWatcher
 FunctionEnd
 
 Function ${PREFIX}AwaitExit
+  StrCpy $1 0
   ReadRegStr $0 HKCU "${RUN}" "${RUN_NAME}"
   ${If} $0 == '"$INSTDIR\${EXE}" --watch-codex'
     StrCpy $pausedWatcher $0
+    ClearErrors
     DeleteRegValue HKCU "${RUN}" "${RUN_NAME}"
-    Sleep 2200
+    IfErrors blocked
+    ; The watcher checks its registration twice before exiting. Slow host
+    ; scans can take more than two seconds. Poll the actual file lock.
+    StrCpy $1 25
   ${EndIf}
   retry:
   IfFileExists "$INSTDIR\${EXE}" 0 done
   System::Call 'kernel32::CreateFileW(w "$INSTDIR\${EXE}", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p .r0'
   ${If} $0 == -1
+    ${If} $1 > 0
+      IntOp $1 $1 - 1
+      Sleep 200
+      Goto retry
+    ${EndIf}
+    blocked:
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "无法更新程序文件。请从托盘退出大肥龙 Rust，再点击重试。" /SD IDCANCEL IDRETRY retry
     Call ${PREFIX}ResumeWatcher
+!if "${PREFIX}" == ""
+    Call CleanStage
+    Call DgFailed
+!endif
     SetErrorLevel 4
     Abort
   ${EndIf}
@@ -146,26 +187,94 @@ FunctionEnd
 !insertmacro InitUpgrade ""
 !insertmacro InitUpgrade "un."
 
+; Only remove files in a new directory we successfully created ourselves.
+; Leave the backup intact if another program interferes with rollback.
+Function CleanStage
+  ${If} $stage != ""
+  ${AndIf} $restoreFailed != 1
+    SetOutPath "$INSTDIR"
+    Delete "$stage\*.*"
+    RMDir "$stage"
+    StrCpy $stage ""
+  ${EndIf}
+FunctionEnd
+
 Function .onInstFailed
+  Call CleanStage
   Call ResumeWatcher
+  Call DgFailed
 FunctionEnd
 
 Function un.onUninstFailed
   Call un.ResumeWatcher
 FunctionEnd
 
+; Each file is on the same volume. Commit with MOVEFILE_REPLACE_EXISTING |
+; MOVEFILE_WRITE_THROUGH and leave the old destination intact on failure.
+!macro InstallSupport NAME INDEX
+  ${If} ${FileExists} "$INSTDIR\${NAME}"
+    System::Call 'kernel32::CopyFileW(w "$INSTDIR\${NAME}", w "$stage\${NAME}.old", i 1) i .r0'
+    StrCmp $0 0 rollback
+  ${EndIf}
+  System::Call 'kernel32::MoveFileExW(w "$stage\${NAME}", w "$INSTDIR\${NAME}", i 9) i .r0'
+  StrCmp $0 0 rollback
+  StrCpy $swapped ${INDEX}
+!macroend
+
+!macro UndoSupport NAME INDEX
+  ${If} $swapped >= ${INDEX}
+    ${If} ${FileExists} "$stage\${NAME}.old"
+      System::Call 'kernel32::MoveFileExW(w "$stage\${NAME}.old", w "$INSTDIR\${NAME}", i 9) i .r0'
+    ${Else}
+      System::Call 'kernel32::DeleteFileW(w "$INSTDIR\${NAME}") i .r0'
+    ${EndIf}
+    ${If} $0 == 0
+      StrCpy $restoreFailed 1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section "大肥龙 Rust"
+  Call LockInstall
   Call EnsureWebView
-  Call AwaitExit
+  ; Finish extraction while the old pet and watcher are still running.
+  ; Only then signal the parent that it is safe to quit.
+  ClearErrors
   SetOutPath "$INSTDIR"
+  IfErrors prepare_error
+  GetTempFileName $0 "$INSTDIR"
+  IfErrors prepare_error
+  Delete "$0"
+  IfErrors prepare_error
+  System::Call 'kernel32::CreateDirectoryW(w r0, p 0) i .r1'
+  StrCmp $1 0 prepare_error
+  StrCpy $stage $0
+  SetOutPath "$stage"
+  IfErrors prepare_error
   File "${PAYLOAD}\${EXE}"
   File "${PAYLOAD}\import-legacy.exe"
   File "${PAYLOAD}\Offline-Demo.cmd"
   File "${PAYLOAD}\README.md"
   File "${PAYLOAD}\ASSETS.md"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "${DESKTOP_LINK}" "$INSTDIR\${EXE}"
-  CreateShortcut "${START_LINK}" "$INSTDIR\${EXE}" "--dashboard"
+  WriteUninstaller "$stage\Uninstall.exe"
+  IfErrors prepare_error
+  SetOutPath "$INSTDIR"
+  Call DgAwaitParent
+  Call AwaitExit
+  StrCpy $swapped 0
+  !insertmacro InstallSupport "import-legacy.exe" 1
+  !insertmacro InstallSupport "Offline-Demo.cmd" 2
+  !insertmacro InstallSupport "README.md" 3
+  !insertmacro InstallSupport "ASSETS.md" 4
+  !insertmacro InstallSupport "Uninstall.exe" 5
+  ; The last operation commits the native UI and all its embedded assets.
+  System::Call 'kernel32::MoveFileExW(w "$stage\${EXE}", w "$INSTDIR\${EXE}", i 9) i .r0'
+  StrCmp $0 0 rollback
+  Call CleanStage
+  ${If} $dgUpdate != 1
+    CreateShortcut "${DESKTOP_LINK}" "$INSTDIR\${EXE}"
+    CreateShortcut "${START_LINK}" "$INSTDIR\${EXE}" "--dashboard"
+  ${EndIf}
   WriteRegStr HKCU "${ARP}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${ARP}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\${EXE}"
@@ -176,6 +285,28 @@ Section "大肥龙 Rust"
   WriteRegDWORD HKCU "${ARP}" "NoRepair" 1
   WriteRegDWORD HKCU "${ARP}" "EstimatedSize" ${SIZE_KB}
   Call ResumeWatcher
+  Call DgRestartPet
+  Goto done
+
+  rollback:
+  !insertmacro UndoSupport "Uninstall.exe" 5
+  !insertmacro UndoSupport "ASSETS.md" 4
+  !insertmacro UndoSupport "README.md" 3
+  !insertmacro UndoSupport "Offline-Demo.cmd" 2
+  !insertmacro UndoSupport "import-legacy.exe" 1
+  prepare_error:
+  Call CleanStage
+  Call ResumeWatcher
+  Call DgFailed
+  ${If} $restoreFailed == 1
+    MessageBox MB_ICONSTOP "安装失败，部分辅助文件无法恢复。备份保存在 $stage。" /SD IDOK
+    SetErrorLevel 8
+  ${Else}
+    MessageBox MB_ICONSTOP "无法写入安装文件。请检查可用空间、目录权限和文件占用情况后重试。" /SD IDOK
+    SetErrorLevel 7
+  ${EndIf}
+  Abort
+  done:
 SectionEnd
 
 Section "Uninstall"

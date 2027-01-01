@@ -1,12 +1,12 @@
 //! The only outbound requests here are read-only GETs to the fixed release
 //! metadata and reset sources. Never follow redirects or use release assets.
-mod releases;
+pub(crate) mod releases;
 mod resets;
 
 pub(crate) use releases::{is_release_page, version as release_number};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
-use reqwest::{blocking::Client, header, redirect};
+use reqwest::{header, redirect};
 use serde_json::{json, Value};
 use std::{
     io::Read,
@@ -80,7 +80,7 @@ impl Response {
 }
 
 fn get(url: &str, accept: &str, seconds: u64) -> Response {
-    let Ok(client) = Client::builder()
+    let Ok(client) = crate::updater::http_client()
         .timeout(Duration::from_secs(seconds))
         .redirect(redirect::Policy::none())
         .user_agent(concat!("DragonGirl-Rust/", env!("CARGO_PKG_VERSION")))
@@ -198,6 +198,10 @@ impl Remote {
     }
 
     // Start before the dashboard or the timer can request the same lookup.
+    pub fn offers_version(&self, version: &str) -> bool {
+        self.releases.state["release"]["version"].as_str() == Some(version)
+    }
+
     pub fn check_on_startup(&mut self) {
         self.check(false, false);
     }

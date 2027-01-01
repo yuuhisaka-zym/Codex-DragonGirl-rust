@@ -461,6 +461,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn upgrade_and_theme_change_preserve_personal_settings_and_original_snapshot() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let dir = root.join("backend");
+        let home = root.join("codex").to_string_lossy().into_owned();
+        let mut original = DEFAULTS.clone();
+        original["startupMode"] = json!("codex");
+        original["renderMode"] = json!("low-memory");
+        original["quietStart"] = json!("23:15");
+        original["quietEnd"] = json!("07:30");
+        original["volume"] = json!(0.42);
+        original["eventSounds"]["complete"] = json!("ask_a");
+        original["eventSounds"]["update"] = json!("d2");
+        original["eventVolumes"]["complete"] = json!(0.25);
+        original["eventVolumes"]["update"] = json!(0.75);
+        original["dragonDoulongUnlocked"] = json!(true);
+        original["dragonCosId"] = json!("doulong");
+        original["dragonHornsVisible"] = json!(false);
+        original["dragonHairstyleId"] = json!("ponytail");
+        original["dragonOutfitId"] = json!("moonlit-gala");
+        original["dragonEyeId"] = json!("custom");
+        original["dragonEyeColor"] = json!("#46c984");
+        original["manualHomes"] = json!([home]);
+        original["selectedHome"] = json!(home);
+        original["followOffsets"][&home] = json!({"x":0.25,"y":0.75});
+        let appearance = json!({
+            "version":1, "scale":1.25, "snapEnabled":false, "speechEnabled":false,
+            "placement":{
+                "displayId":"monitor-2",
+                "horizontal":{"edge":null,"ratio":0.375},
+                "vertical":{"edge":"end","ratio":1}
+            }
+        });
+        storage::write(&dir.join("settings.json"), &original).unwrap();
+        storage::write(&dir.join("preferences.json"), &appearance).unwrap();
+
+        storage::snapshot_preferences(root).unwrap();
+        let mut prefs = Preferences::load(&dir).unwrap();
+        assert_eq!(prefs.settings, original);
+        assert_eq!(prefs.appearance, appearance);
+        let mut draft = prefs.settings.clone();
+        draft["dashboardTheme"] = json!("dark");
+        prefs.change(&dir, "settings", &draft, false).unwrap();
+
+        storage::snapshot_preferences(root).unwrap();
+        let reloaded = Preferences::load(&dir).unwrap();
+        assert_eq!(reloaded.settings, draft);
+        assert_eq!(reloaded.appearance, appearance);
+        let backup = root.join(concat!(
+            "backups/before-v",
+            env!("CARGO_PKG_VERSION"),
+            "/backend"
+        ));
+        assert_eq!(storage::read(&backup.join("settings.json")), original);
+        assert_eq!(storage::read(&backup.join("preferences.json")), appearance);
+    }
+
+    #[test]
     fn legacy_flag_and_invalid_modes_cannot_enable_startup() {
         for input in [
             Value::Null,

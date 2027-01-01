@@ -6,7 +6,7 @@ import { syncSelects } from './renderer/select.js';
 const {core, event} = window.__TAURI__;
 const theme = matchMedia('(prefers-color-scheme: dark)');
 const external = new Set(['reset-source', 'reset-post', 'open-release-history', 'update-release']);
-const channels = new Map(['snapshot', 'reset', 'version'].map(name => [name, new Set()]));
+const channels = new Map(['snapshot', 'reset', 'version', 'rust-update-progress'].map(name => [name, new Set()]));
 const subscribe = name => listener => {
   const target = channels.get(name);
   target.add(listener);
@@ -59,11 +59,13 @@ function fail(error) {
 }
 
 async function audioStatus() {
-  // Only verify the packaged clips, never contact an external audio server.
+  // The native loader validates a local update cue before serving it.
   const states = await Promise.all(AUDIO_FILES.map(async file => {
     try {
       const response = await fetch(audioUrl(file.id));
-      return response.ok && (await response.arrayBuffer()).byteLength === file.bytes;
+      const local = file.id === 'update-chime' && response.headers?.get('x-dg-chime') === 'local';
+      const bytes = (await response.arrayBuffer()).byteLength;
+      return response.ok && (local ? bytes > 44 : bytes === file.bytes);
     } catch { return false; }
   }));
   const installed = states.filter(Boolean).length;
@@ -108,6 +110,9 @@ window.dragonGirl = Object.freeze({
   restartPet: () => core.invoke('restart_pet'),
   onMonitor:subscribe('snapshot'),
   onAppUpdate:subscribe('version'),
+  installRustUpdate:version => core.invoke('install_rust_update', {version}),
+  rustUpdateProgress:() => core.invoke('rust_update_progress'),
+  onRustUpdateProgress:subscribe('rust-update-progress'),
   onResetTracker:subscribe('reset'),
   onDashboardVisibility(listener) {
     const changed = () => {

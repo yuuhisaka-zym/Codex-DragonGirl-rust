@@ -28,6 +28,7 @@ function installFixture({settings, importedHome, current, available}) {
       quota:{capturedAt:Date.now(), buckets:[{plan:'plus', windows:[{minutes:300, remaining:73}]}]}}],
   };
   window.calls = [];
+  window.installRequests = [];
   window.gearRequests = [];
   window.menuPending = 'cached';
   window.cachedUpdate = available;
@@ -37,7 +38,8 @@ function installFixture({settings, importedHome, current, available}) {
       listeners.set(name,cb);
       return () => listeners.delete(name);
     }},
-    core:{invoke:async(channel,{method,params} = {}) => {
+    core:{invoke:async(channel,args = {}) => {
+      const {method,params} = args;
       const key = channel === 'backend' ? (method === 'command' ? params.command : method) : channel;
       window.calls.push(key);
       const value = structuredClone(params?.value);
@@ -50,6 +52,11 @@ function installFixture({settings, importedHome, current, available}) {
         case 'release-history': return [];
         case 'update-status': return window.cachedUpdate || {status:'current', current};
         case 'update-check': return window.updateFixture || {status:'error', current, error:'离线测试'};
+        case 'rust_update_progress': return JSON.parse(sessionStorage.getItem('fixture-update')) || {phase:'idle'};
+        case 'install_rust_update':
+          window.installRequests.push(args);
+          if (window.installError) throw window.installError;
+          return;
         case 'take-menu-update': {
           const pending = window.menuPending;
           window.menuPending = null;
@@ -162,7 +169,7 @@ async function run(browser) {
     assert.equal(await page.locator('#app-update-dialog').isVisible(),false);
     await requestUpdate('cached',{...available, error:'模拟网络错误'});
     await page.waitForSelector('#app-update-dialog[open]');
-    assert.equal(await page.locator('#update-message').innerText(),'模拟网络错误');
+    assert.equal(await page.locator('#update-status').innerText(),'模拟网络错误');
     await page.locator('#update-close').click();
     assert.equal(await page.locator('#changelog').isVisible(),false);
     assert.deepEqual(await remoteCalls(),[]);
@@ -292,7 +299,7 @@ async function run(browser) {
     await page.waitForSelector('#release-timeline li');
     assert.equal(await page.locator('.release-current .release-version').textContent(),'v' + current);
     assert.deepEqual(await page.locator('#release-timeline .release-version').allTextContents(),
-      ['v1.0.3','v1.0.2','v1.0.1','v1.0.0']);
+      ['v1.0.4','v1.0.3','v1.0.2','v1.0.1','v1.0.0']);
     // A failed cached check keeps its retry label when reopening the tab.
     assert.equal(await page.locator('#check-rust-release').textContent(),'重新检查');
     await page.locator('#check-rust-release').click();
@@ -312,6 +319,14 @@ async function run(browser) {
     const composer = page.locator('#show-composer-usage');
     assert.equal(await composer.isChecked(),false);
     await composer.click();
+    // A new release must never silently discard an unsaved draft.
+    await requestUpdate('cached',available);
+    await page.waitForSelector('#app-update-dialog[open]');
+    assert.equal(await page.locator('#update-primary').isDisabled(),true);
+    assert.match(await page.locator('#update-status').innerText(),/先保存/);
+    await page.locator('#update-later').click();
+    assert.equal(await composer.isChecked(),true);
+    assert.deepEqual(await page.evaluate(() => window.installRequests),[]);
     const slider = page.locator('#character-scale');
     const label = page.locator('#scale-label');
     await slider.press('End');
@@ -408,10 +423,46 @@ async function run(browser) {
     assert.match(await page.locator('#update-heading').innerText(),/Rust/);
     assert.match(await page.locator('#update-message').innerText(),/Rust.*正式版/);
     assert.equal(await checks(),before+2);
-    await page.locator('#update-close').click();
+    const install = page.locator('#update-primary'), progress = page.locator('#update-progress');
+    assert.equal(await install.innerText(),'一键更新');
+    assert.match(await page.locator('#update-message').innerText(),/下载.*校验.*退出.*安装.*重启.*个人设置/);
+    assert.equal(await page.locator('#update-release').isEnabled(),true);
+    await page.evaluate(() => { window.installError = '便携版请手动安装'; });
+    await install.click();
+    assert.match(await page.locator('#update-status').innerText(),/便携版/);
+    await page.evaluate(() => { window.installError = ''; });
+    await install.evaluate(button => { button.click(); button.click(); });
+    assert.equal(await install.isDisabled(),true);
+    assert.deepEqual(await page.evaluate(() => window.installRequests),[{version:'2.0.0'},{version:'2.0.0'}]);
+    const emitProgress = details => page.evaluate(data =>
+      window.deliver('rust-update-progress',{version:'2.0.0',message:'',...data}),details);
+    const halfway = {version:'2.0.0',phase:'downloading',received:1048576,total:2097152};
+    await emitProgress(halfway);
+    assert.equal(await progress.isVisible(),true);
+    assert.match(await page.locator('#update-status').innerText(),/50%.*1.0.*2.0 MiB/);
+    await page.keyboard.press('Escape');
+    await publishVersion({...available,release:{...available.release,version:'2.1.0'}});
+    assert.equal(await page.locator('#update-next').innerText(),'v2.0.0');
+    assert.equal(await page.locator('#update-later').isDisabled(),true);
+    await publishVersion(available);
+    await emitProgress({phase:'verifying'});
+    assert.match(await install.innerText(),/校验/);
+    await emitProgress({phase:'error',message:'校验失败，挂件继续运行。'});
+    assert.equal(await progress.isVisible(),false);
+    assert.match(await page.locator('#update-status').innerText(),/校验失败/);
+    assert.equal(await install.innerText(),'重试更新');
+    await install.click();
+    assert.equal(await page.evaluate(() => window.installRequests.length),3);
     // Reopen the dashboard with only the settings that the mock backend saved.
     await page.evaluate(() => sessionStorage.setItem('fixture-settings',JSON.stringify(window.sample.settings)));
+    await page.evaluate(state => sessionStorage.setItem('fixture-update',JSON.stringify(state)),halfway);
     await page.reload();
+    await page.waitForSelector('#update-progress:visible');
+    assert.equal(await install.isDisabled(),true);
+    assert.deepEqual(await page.evaluate(() => window.installRequests),[]);
+    await emitProgress({phase:'installing'});
+    assert.match(await install.innerText(),/重启/);
+    await emitProgress({phase:'error',message:'启动安装程序失败。'});
     await page.locator('#update-close').click();
     await tab('dragon-config');
     await preview('glm','show');

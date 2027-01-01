@@ -1,4 +1,4 @@
-# 大肥龙 Rust V1.0.3 · Windows 使用指南
+# 大肥龙 Rust V1.0.4 · Windows 使用指南
 
 适用于 **Windows 10 / 11 x64**。Rust 主程序直接处理额度、账本、任务及提醒，运行无需 Node.js 或 Electron。查询账户额度时会短暂调用本机的 Codex CLI。
 
@@ -8,31 +8,39 @@
 
 如果已有 Rust 版，请先看[从旧版 Rust 升级](#从旧版-rust-升级)。如果要沿用 Electron 原版的设置和账本，请在安装完成页取消勾选「打开大肥龙和管理页」，先[复制原版数据](#从-electron-原版复制数据)，再启动龙娘。
 
-- 使用**安装版**时，双击 [DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/download/v1.0.3/DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe)，按提示为当前 Windows 用户安装。程序目录为 `%LOCALAPPDATA%\Programs\DragonGirl-Rust`。如果电脑缺少 Microsoft Edge WebView2 Runtime，安装程序会使用微软官方引导程序联网补装，请在此期间保持网络连接。
+- 使用**安装版**时，双击下载的安装包，按提示为当前 Windows 用户安装。程序目录为 `%LOCALAPPDATA%\Programs\DragonGirl-Rust`。如果电脑缺少 Microsoft Edge WebView2 Runtime，安装程序会使用微软官方引导程序联网补装，请在此期间保持网络连接。
 - 使用**自行构建的便携版**时，将 ZIP 完整解压到独立文件夹，保留其中的辅助程序和说明。请勿覆盖 Electron 原版目录。便携版需要本机已有 WebView2 Runtime。目录名包含 Rust 版本和打包时间，同一版本有多次构建时可按末尾的日期和时间区分。
 
 打开程序目录，双击 `DragonGirl-Rust.exe` 启动。安装版和便携版共用当前用户的数据目录 `%LOCALAPPDATA%\io.github.yuuhisaka-zym.dragongirl-rust`。切换版本时请先退出正在运行的挂件。
 
 ### 校验安装包
 
-V1.0.3 安装包未做代码签名。可在下载目录打开 PowerShell 运行以下命令，将结果与 [V1.0.3 发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/tag/v1.0.3) 的 SHA-256 逐位核对。校验值不同请勿运行。
+安装包未做代码签名。手动下载时，在下载目录打开 PowerShell 运行以下命令，将对应文件的结果与 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases) 的 SHA-256 逐位核对。校验值不同请勿运行。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.3-x64-20261229.exe'
+Get-FileHash -Algorithm SHA256 -Path '.\DragonGirl-Rust-Setup-V1.0.4-x64-*.exe'
 ```
 
 ## 从旧版 Rust 升级
 
+从 V1.0.4 开始，安装版支持一键更新。请先保存管理页里的修改，点击新版本气泡或从托盘选择「检查 Rust 版更新」，在版本详情里点「一键更新」。程序会下载最新正式版，核对文件大小和 GitHub 提供的 SHA-256。安装程序解压就绪后，挂件会保存设置并退出，安装结束后自动打开挂件和管理页。只检查更新不会自动安装。
+
+网络中断、版本变化、缺少校验值或校验失败时，挂件继续运行。可以稍后重试或从发布页手动下载。V1.0.3 和更早版本首次升级到 V1.0.4、便携版更新均使用以下手动步骤。
+
 1. 如果旧版已启用自动启动，又要更换程序目录（例如从便携版改用安装版），请先在旧版「系统设置 → 外观 → 启动方式」选择「手动启动」并保存，避免登录时仍启动旧目录里的程序。其他情况可跳过这一步。
 2. 右击龙娘或托盘图标，选择「退出大肥龙 Rust」。单独关闭管理页后挂件仍在运行。建议先备份原有程序和数据目录。
 3. 安装或解压新版并启动。程序会沿用 Rust 版的设置和账本，无需重新导入。如果第一步更改过启动方式，请在新版重新选择并保存。
+
+同一 Windows 用户下，覆盖安装会保留角色与解锁状态、龙角选项、启动方式、声音、免打扰和挂件位置。新版本首次读取已有设置前，会将现存的 `backend/settings.json`、`backend/preferences.json` 和 `prototype.json` 原样备份至数据目录的 `backups/before-v<新版本号>/`。同一版本不会反复覆盖备份。若需恢复，先退出挂件，再将备份按原目录结构复制回来。
+
+若想保留个人更新提示音，可将文件放在 `%LOCALAPPDATA%\io.github.yuuhisaka-zym.dragongirl-rust\sounds\update.wav`，并在事件音效中选「更新提示」。请使用标准 44 字节文件头的 16 位 PCM WAV，8–48 kHz、单声道或双声道，最大 2 MiB。重新启动后挂件与管理页试听都优先使用它。文件缺失或格式不支持时使用内置风铃，不会改写个人文件。这个目录独立于安装包。
 
 首次打开已有账本时，程序会在数据目录的 `backend` 文件夹保留 `usage.before-native-v1.sqlite` 作为回退副本，后续启动不会覆盖。请让 Rust 版和 Electron 原版各自使用独立的数据目录。
 
 ## 日常操作
 
 - 首次启动默认跟随 Codex，龙娘紧贴主窗口右下角。宿主不在屏幕上时会暂时隐藏。可通过托盘菜单关闭跟随。
-- 在「陪伴配置 → 角色」中选择 Gemini、Claude、大肥鱼、KIMI、千问、GLM、Grok 或 MiniMax。8 套角色都使用固定服饰。选择「原装」会恢复之前的搭配，支持 4 种发型、5 套服饰和自选瞳色。已移除的发型会回退到散发。
+- 在「陪伴配置 → 角色」中选择 Gemini、Claude、大肥鱼、KIMI、千问、GLM、Grok 或 MiniMax。8 套角色都使用固定服饰。选择「原装」会恢复之前的搭配，支持 4 种发型、5 套服饰和自选瞳色。如果旧设置选用了已经移除的发型或服饰，对应选项会分别回退到散发或默认白衣，其他搭配保持原样。
 - 原装固定显示龙角。选择其他角色后，可在「陪伴配置 → 龙角」中切换显隐。8 套角色共用这一设置，切回原装时会保留之前的选择。
 - 轻点龙娘，第一下查看额度（任务中显示计时），第二下看语录，第三下收起并呲牙，第四下直接开始下一轮。只要气泡还在，就不用赶着连点。关闭动态表情后仍可切换气泡。
 - 点击气泡正文也能切换到语录或收起气泡。点击气泡收起、自动消失及单独从菜单叫出的语录均不会触发呲牙。长内容可用滚轮阅读。透明角落及两颗小泡保持穿透。按住立绘可拖动。右侧覆盖滚动条的部分可穿透，请右击立绘中间打开菜单。
@@ -75,7 +83,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.3-x64-
 
 ## Rust 版更新提醒
 
-本节适用于当前源码构建的版本。已发布的 V1.0.3 安装包尚未包含这项改动，使用该安装包时，请到 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) 查看新版。
+以下功能从 V1.0.4 起可用。使用 V1.0.3 或更早版本时，请先从 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) 下载新版安装包，按[升级步骤](#从旧版-rust-升级)手动更新。
 
 自动检查、手动检查和管理页的「更新日志」只使用 [大肥龙 Rust 的 GitHub Releases](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases)，跳过草稿和预发布版。最新正式版的版本号高于本机 Rust 版本号时，才会提示有更新。
 
@@ -89,7 +97,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\DragonGirl-Rust-Setup-V1.0.3-x64-
 - 「声音 → 通知与免打扰 → Rust 版更新提醒」控制气泡和提示音。关闭后仍可在管理页查看检查结果。
 - 「声音 → Rust 版更新提示音」可以单独静音。总音量和「事件音效 → Rust 版更新」的音量共同决定响度。可在「浏览全部音效」中试听「更新提示」，也可在事件音效中另选声音。
 
-程序只读取版本和发布说明。需要升级时，请从 [Rust 版发布页](https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases/latest) 下载新版安装包，按[升级步骤](#从旧版-rust-升级)手动安装。
+自动检查只读取版本和发布说明。点击「一键更新」后才会下载安装包，详见[升级步骤](#从旧版-rust-升级)。
 
 ## 气泡与提醒
 

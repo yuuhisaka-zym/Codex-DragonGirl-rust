@@ -1393,7 +1393,7 @@ async function start() {
   changelog = new ChangelogView($('#changelog'), state.appVersion, bridge.command);
   resetTracker = new ResetTrackerView($('#reset-tracker'), call, reportingZone(), state.resetReminders);
   bridge.onResetTracker((snapshot) => resetTracker.receive(snapshot));
-  bindAppUpdates(bridge, call);
+  bindAppUpdates(bridge, call, state.appVersion);
   soundLibrary = new SoundLibraryView({ call, importClip: bridge.importAudioClip, toast, engine: sound, settings: readDraft,
     change: () => { if (draft && activeTab === 'settings' && activeSettingsTab === 'sound') renderSoundSettings(); } });
   companionConfig = new CompanionConfigView($('#dragon-config'), {

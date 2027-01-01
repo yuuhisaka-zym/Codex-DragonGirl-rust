@@ -460,7 +460,10 @@ fn check_bubble_input(app: &AppHandle) -> Value {
                 if (document.querySelector('#app-update-dialog').open &&
                     document.querySelector('#update-next').textContent === 'v9.8.7' &&
                     document.querySelector('#update-notes').textContent.includes('Offline update fixture') &&
-                    document.querySelector('#update-message').dataset.error === 'false') {
+                    document.querySelector('#update-status').dataset.error === 'false' &&
+                    document.querySelector('#update-primary').textContent === '一键更新' &&
+                    !document.querySelector('#update-primary').disabled &&
+                    document.querySelector('#update-message').textContent.includes('个人设置')) {
                     document.querySelector('#update-close').click();
                     window.__TAURI__.core.invoke('check_view',{report:{cachedUpdate:true}});
                 }"##);

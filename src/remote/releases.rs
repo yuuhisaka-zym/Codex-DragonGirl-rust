@@ -3,9 +3,9 @@
 use super::{timestamp, Response, VERSION};
 use serde_json::{json, Value};
 
-pub(super) const API: &str =
+pub(crate) const API: &str =
     "https://api.github.com/repos/yuuhisaka-zym/Codex-DragonGirl-rust/releases";
-pub(super) const PAGE: &str = "https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases";
+pub(crate) const PAGE: &str = "https://github.com/yuuhisaka-zym/Codex-DragonGirl-rust/releases";
 pub(super) const MIME: &str = "application/vnd.github+json";
 const HOUR: i64 = 3_600_000;
 const PERIOD: i64 = 6 * HOUR;

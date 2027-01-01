@@ -17,6 +17,27 @@
   const matches = (settings, scale, question, approval) =>
     settings.bubbleScale === scale && settings.questionSound === question &&
     settings.approvalSound === approval;
+  // Resolve each WebView's own preview/notification URL and decode without playing.
+  async function probeChime(settings) {
+    const {audioUrl,eventAudioId} = label === 'dashboard'
+      ? await import('./shared/audio-library.js')
+      : await import('./src/shared/audio-library.js');
+    const id = eventAudioId('update',settings);
+    if (id !== 'update-chime') throw new Error('wrong update clip');
+    const clip = await fetch(audioUrl(id));
+    if (!clip.ok) throw new Error('missing update chime');
+    const source = clip.headers.get('x-dg-chime') === 'local' ? 'local' : 'bundled';
+    const context = new OfflineAudioContext(1,44100,44100);
+    const sound = await context.decodeAudioData(await clip.arrayBuffer());
+    const {duration,numberOfChannels:channels} = sound;
+    if (source === 'bundled' && (Math.abs(duration - 1.8) > 0.01 || channels !== 1))
+      throw new Error('invalid bundled chime');
+    for (let i=0; i<channels; i++) {
+      if (!sound.getChannelData(i).some(v => v > 0.1)) throw new Error('silent update chime channel');
+    }
+    return {source,duration,channels};
+  }
+  let chime;
   let step = 'initial';
   try {
     if (label === 'dashboard') {
@@ -126,11 +147,13 @@
       const catalog = $('#sound-catalog');
       catalog.open = true;
       await until(() => $('#sound-library-list').children.length === 10,'sound catalog');
+      await until(() => $('#audio-library-status')?.textContent.includes('10 段均可离线播放'),'offline sound library');
       const preview = $('#sound-library-list button[aria-label="试听 更新提示"]');
       if (!preview || preview.disabled || $('#event-audio-update').value !== 'update-chime' ||
           $('#event-audio-update').options.length !== 10 ||
           $('#event-audio-update').closest('.sound-row').querySelector('output').textContent !== '100%')
         throw new Error('wrong update audio defaults or missing preview');
+      chime = await probeChime({eventSounds:{update:$('#event-audio-update').value}});
       catalog.open = false;
       const master = Number($('#sound-volume').value);
       for (const [alerts, audio, clip, level] of [
@@ -255,18 +278,15 @@
       await until(() => $('#portrait[data-outfit="moonlit-gala"]'),'pet outfit');
       await until(() => $('#portrait[data-cos="doulong"][data-horns="hide"]')?.whiteBlink,'pet role');
       step='update-chime';
-      const {audioUrl,eventAudioId} = await import('./src/shared/audio-library.js');
-      const clip = await fetch(audioUrl(eventAudioId('update',resized.settings)));
-      if (!clip.ok) throw new Error('missing bundled chime');
-      const context = new OfflineAudioContext(1,44100,44100);
-      const sound = await context.decodeAudioData(await clip.arrayBuffer());
-      if (Math.abs(sound.duration - 1.8) > 0.01 || !sound.getChannelData(0).some(v => v > 0.1))
-        throw new Error('invalid bundled chime');
+      chime = await probeChime(resized.settings);
+      const loaded = await window.__soundEngine.load('update-chime');
+      if (Math.abs(loaded.duration - chime.duration) > 0.01 || loaded.numberOfChannels !== chime.channels)
+        throw new Error('pet player and update chime response differ');
     } else {
       step='bubble';
       await until(() => $('#message')?.textContent.trim(),step);
     }
-    await invoke('check_view',{report:{ok:true,step}});
+    await invoke('check_view',{report:{ok:true,step,chime}});
   } catch(e) {
     await invoke('check_view',{report:{ok:false,step,reason:String(e).slice(0,180),offline:$('#dashboard-offline p')?.textContent?.slice(0,100)}});
   } finally {

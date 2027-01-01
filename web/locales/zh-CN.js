@@ -472,7 +472,7 @@ export default {
     "ui.new-version-available": "大肥龙 Rust 有新版本",
     "ui.close-the-update-window": "关闭更新窗口",
     "ui.what-s-new": "更新内容",
-    "ui.github-release-page": "GitHub 发布页",
+    "ui.github-release-page": "去 GitHub 手动下载",
     "ui.prayer-ripple": "祈祷震荡波",
     "dashboard.press": "按下",
     "dashboard.release": "松开",
@@ -633,7 +633,18 @@ export default {
     "select.available-options": "可选项目",
     "select.select-an-option": "请选择",
     "app-updates.see-the-github-release-page-for-details": "此版本的详细说明可在 GitHub 发布页查看。",
-    "app-updates.notice-only": "仅检查大肥龙 Rust 的正式版。请在 GitHub 发布页下载安装包，程序不会自动安装更新。",
+    "app-updates.install-hint": "点击「一键更新」后，挂件会自动下载并校验 Rust 正式版安装包，通过后退出、安装并重启。个人设置会保留。",
+    "app-updates.install": "一键更新",
+    "app-updates.retry": "重试更新",
+    "app-updates.later": "稍后",
+    "app-updates.save-first": "有未保存的设置，请先保存再更新。",
+    "app-updates.saving": "正在保存设置，请稍候。",
+    "app-updates.preparing": "准备下载…",
+    "app-updates.downloading": "正在下载",
+    "app-updates.verifying": "正在校验…",
+    "app-updates.installing": "即将重启…",
+    "app-updates.failed": "更新失败，请重试或前往 GitHub 手动下载。",
+    "app-updates.updating": "更新中",
     "app-updates.checking": "检查中…",
     "app-updates.check-again": "重新检查",
     "app-updates.current-v": "当前 v{0}",
@@ -861,6 +872,12 @@ export default {
     "ui.tokens": "Tokens"
   },
   "releases": {
+    "1.0.4": [
+      "一键更新与角色装扮",
+      "安装版可在版本详情中一键更新。自动下载并校验 Rust 正式版，退出挂件后安装并重启。",
+      "升级时保留个人设置和本地更新提示音。首次启动新版本时自动备份已有配置。",
+      "新增 8 套角色装扮与龙角开关，修复眨眼时眼睛边缘的残线，改善刘海遮挡。"
+    ],
     "1.0.3": [
       "输入栏用量与提醒修复",
       "在「系统设置 → 外观」开启「显示输入栏 Tokens」，即可查看本轮用量和当前对话的缓存命中率。",
